@@ -1,0 +1,20 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "src/index.ts",
+    "src/server.ts",
+    "src/main.ts",
+    "src/app.ts"
+  ],
+  "project": [
+    "src/**/*.{ts,tsx,js,jsx}!"
+  ],
+  "ignore": [
+    "**/*.d.ts",
+    "**/*.test.{ts,tsx}",
+    "**/*.spec.{ts,tsx}"
+  ],
+  "ignoreDependencies": [
+    "@types/*"
+  ]
+}

@@ -35,7 +35,40 @@ Todo pipeline de RAG e Agentes deve ser medido continuamente:
 
 ---
 
-## 4. Topologias Swarm & Linha de Montagem de Agentes
+## 4. JEV: System One Model & Surgical Retrieval (Jevgrep)
+
+O modelo **Jev (TypeSafe AI)** introduz a camada **Sistema 1** (pensamento rápido, probabilístico e tipado) no ecossistema OMNI, operando em paralelo com os LLMs tradicionais (Sistema 2 - deliberativos e autorregressivos):
+
+```
+                   ┌────────────────────────────────────────────────────────┐
+                   │           TYPE-SAFE AI JEV (SYSTEM ONE)                │
+                   │   Latência: 70–300ms | Custo: ~$0.042 / 1M tokens in   │
+                   └───────────────────────────┬────────────────────────────┘
+                                               │
+                   ┌───────────────────────────┴────────────────────────────┐
+                   │                                                        │
+                   ▼                                                        ▼
+      ┌─────────────────────────┐                              ┌─────────────────────────┐
+      │   DECISÕES ESTRUTURADAS │                              │   RECUPERAÇÃO CIRÚRGICA │
+      │   (`jev_decision`)      │                              │   (`jev_grep`)          │
+      ├─────────────────────────┤                              ├─────────────────────────┤
+      │ • Choice: Seleção tipada│                              │ • Extração precisa de   │
+      │   em lista de opções    │                              │   blocos/linhas de cód. │
+      │ • Score: Nota numérica  │                              │ • Redução de até 90% dos│
+      │   com calibragem        │                              │   tokens de contexto    │
+      │ • Noul: Booleano puro   │                              │ • Eliminação de leituras│
+      │   (sim/não) instantâneo │                              │   de arquivos inteiros  │
+      └─────────────────────────┘                              └─────────────────────────┘
+```
+
+### Casos de Uso Canônicos no Harness:
+1. **Jev-as-a-Router**: Decidir instantaneamente qual subagente (`coder`, `refactorer`, `qa`) ou tier de modelo acionar sem o overhead de um prompt LLM complexo.
+2. **Jev-as-a-Judge**: Avaliar conformidade de contratos ou critérios de DoD retornando scores e probabilidades calibradas.
+3. **Jevgrep Retrieval**: Localizar a linha e função exata antes de abrir arquivos, prevenindo a poluição de contexto.
+
+---
+
+## 5. Topologias Swarm & Linha de Montagem de Agentes
 
 Para eliminar a contaminação de contexto e o viés de auto-aprovação de código, o OMNI divide a execução de software em esteiras de agentes especializados inspiradas no modelo *SwarmForge*:
 
@@ -49,7 +82,7 @@ Para eliminar a contaminação de contexto e o viés de auto-aprovação de cód
 │             │                                                           │ scripts, CSS e spikes │
 ├─────────────┼───────────────────────────────────────────────────────────┼───────────────────────┤
 │ Four-Pack   │ Specifier ➔ Coder ➔ Refactorer ➔ Guardian                 │ Padrão (80% das tasks)│
-│             │ (SDD/Contrato) (Cirúrgico) (Clean/M<5)   (Multi-tenant/Lint)│ Novas features e APIs │
+│             │ (SDD/Contratos) (Cirúrgico) (Clean/M<5)   (Multi-tenant/Lint)│ Novas features e APIs │
 ├─────────────┼───────────────────────────────────────────────────────────┼───────────────────────┤
 │ Six-Pack    │ Specifier ➔ Coder ➔ Cleaner ➔ Architect ➔ Hardening ➔ QA  │ Módulos críticos,     │
 │             │ (Mutation Testing via Stryker + E2E Playwright obrigatório│ pagamentos e auth     │
@@ -57,7 +90,7 @@ Para eliminar a contaminação de contexto e o viés de auto-aprovação de cód
 ```
 
 ### Regras Inegociáveis da Esteira:
-1. **SDD & Escopo Estrito**: O `Specifier` é estritamente proibido de escrever código de produção; ele define a especificação técnica (SDD), os contratos (`.d.ts`), schemas Zod e a fronteira rígida de escopo (`Arquivos Afetados`). O `Coder` escreve a implementação estritamente necessária para cumprir a spec e passar os sensores determinísticos (`pre-commit-check.sh`).
+1. **SDD, Contratos & Matriz de Testes**: O `Specifier` é estritamente proibido de escrever código de produção; ele formaliza a especificação técnica (SDD), os contratos (`.d.ts`), schemas Zod, fronteira de escopo (`Arquivos Afetados`) e a **Matriz de Testes** diretamente na Spec. O `Coder` implementa o código estritamente necessário para satisfazer a spec e passar nos sensores determinísticos (`pre-commit-check.sh` / `hardening-sensor.sh`).
 2. **Complexidade Ciclomática Máxima ($M < 5$)**: O `Refactorer/Cleaner` deve quebrar funções longas e condicionais aninhadas.
 3. **Isolamento Multi-Tenant Garantido**: O `Guardian` audita se toda e qualquer consulta SQL/Kysely contém `.where('tenant_id', '=', tenantId)`.
 

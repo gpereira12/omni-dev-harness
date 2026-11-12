@@ -47,11 +47,26 @@ omni-dev-harness/
 │   ├── .harness/
 │   │   ├── hooks/
 │   │   │   ├── guard-destructive-db.sh<-- Bloqueia drop/reset de banco
-│   │   │   └── pre-commit-check.sh    <-- Sensor de código (Build + Lint + Tests + .env)
+│   │   │   ├── pre-commit-check.sh    <-- Sensor de código (Build + Lint + Tests + .env + LOC + M)
+│   │   │   ├── hardening-sensor.sh    <-- Orquestrador mestre dos 5 portões de qualidade
+│   │   │   ├── test-matrix.sh         <-- Matriz de Testes (Coverage >= 80%, Mutação, Regressão, E2E)
+│   │   │   ├── dependency-guard.sh    <-- Higiene de Dependências (Madge circular, Knip dead deps, Audit)
+│   │   │   ├── module-budget-guard.sh <-- Orçamento de Módulos (LOC <= 250, Anti-God Files)
+│   │   │   └── complexity-guard.sh    <-- Complexidade Ciclomática (M < 5/8) & Métrica CRAP (<= 15)
+│   │   ├── configs/                   <-- Configurações Canônicas de Tooling
+│   │   │   ├── stryker.config.json.sample   <-- Testes de Mutação (Stryker Mutator)
+│   │   │   ├── playwright.config.ts.sample  <-- E2E Headless com Page Object Model
+│   │   │   └── knip.json.sample             <-- Detecção de código morto e pacotes órfãos
 │   │   ├── agents/
 │   │   │   ├── code-reviewer.md       <-- Subagente de revisão estrita
 │   │   │   ├── architecture-advisor.md<-- Subagente de diagnóstico e stack
-│   │   │   └── schema-reviewer.md     <-- Subagente de auditoria de schemas de banco
+│   │   │   ├── schema-reviewer.md     <-- Subagente de auditoria de schemas de banco
+│   │   │   ├── specifier.md           <-- Subagente de contratos e Matriz de Testes na Spec
+│   │   │   ├── coder.md               <-- Subagente de implementação cirúrgica
+│   │   │   ├── refactorer.md          <-- Subagente de Clean Code e redução de complexidade (M < 5)
+│   │   │   ├── guardian.md            <-- Subagente de auditoria de arquitetura, deps e boundaries
+│   │   │   ├── hardening.md           <-- Subagente de testes de mutação e índice CRAP
+│   │   │   └── qa.md                  <-- Subagente de E2E Playwright e regressão
 │   │   └── skills/
 │   │       ├── git-worktree-workflow/ <-- Isolamento de sessões paralelas
 │   │       └── gsd-architecture-guide/<-- Gestão de estado em .planning/
@@ -64,6 +79,7 @@ omni-dev-harness/
 │       └── tools/
 │           ├── dev-tools.ts           <-- Schemas de banco DDL e contexto de arquitetura
 │           ├── knowledge-tools.ts     <-- Busca instantânea de ADRs e Specs (Baixo custo de tokens)
+│           ├── jev-tools.ts           <-- Jev System 1 (Choice, Score, Noul) & Jevgrep (Surgical Retrieval)
 │           └── gcp-tools.ts           <-- Leitura de logs Cloud Run e Error Reporting
 │
 └── scripts/
@@ -93,8 +109,8 @@ Durante a fase de setup ou discovery de qualquer projeto, o agente de IA avalia 
 │ 💡 SUGESTÃO ATIVA DA IA:                        │ │ 💡 SUGESTÃO ATIVA DA IA:                │
 │ "Detectei que este projeto possui alta           │ │ "Este projeto é enxuto. Recomendo       │
 │  complexidade de domínio. Sugiro instalarmos    │ │  usar Memória em Arquivos Markdown      │
-│  o servidor MCP de Memória Persistente          │ │  (knowledge/lessons-learned/), sem      │
-│  (mcp-template/ com SQLite FTS5) para buscas    │ │  necessidade de servidor MCP extra."    │
+│  o servidor MCP com Jevgrep Surgical Retrieval  │ │  (knowledge/lessons-learned/), sem      │
+│  (mcp-template/ Markdown-Native) para buscas    │ │  necessidade de servidor MCP extra."    │
 │  em 0ms e economia massiva de tokens."          │ │                                         │
 └─────────────────────────────────────────────────┘ └─────────────────────────────────────────┘
 ```
@@ -110,22 +126,60 @@ O `omni-dev-harness` implementa um motor de especificação determinística para
 │                                OMNI-SDD LIFECYCLE                                       │
 ├─────────────────┬──────────────────┬──────────────────────┬─────────────────────────────┤
 │ 1. DISCOVERY    │ 2. PROPOSAL (ADR)│ 3. SPEC TÉCNICA (SDD)│ 4. EXECUÇÃO & VERIFICAÇÃO   │
-│ Coleta de fatos │ 2 Alternativas + │ Contrato de código,  │ Implementação cirúrgica     │
-│ e evidências    │ Trade-offs       │ Arquivos afetados e  │ e sensor de DoD             │
-│ na codebase     │ e Decisão Final  │ Casos de Teste       │ (pre-commit-check.sh)       │
+│ Coleta de fatos │ 2 Alternativas + │ Contrato de código,  │ Implementação cirúrgica,    │
+│ e evidências    │ Trade-offs       │ Arquivos afetados e  │ Matriz de Testes & Sensores │
+│ na codebase     │ e Decisão Final  │ Matriz de Testes     │ (pre-commit / hardening)    │
 └─────────────────┴──────────────────┴──────────────────────┴─────────────────────────────┘
 ```
 
 1. **Memória Primeiro**: Antes de diagnosticar qualquer problema ou iniciar um épico, o agente consulta a memória persistente (via MCP ou `knowledge/lessons-learned/`).
 2. **Evidência Empírica Obrigatória**: O agente comprova a necessidade de qualquer alteração citando linhas de código (`file://...`) e métricas.
 3. **Fronteira Rígida de Escopo (Anti-Scope Creep)**: O agente é estritamente proibido de editar arquivos fora da lista `Arquivos Afetados` da Spec aprovada.
-4. **Regra de Capacidade de Subagentes (3x6)**:
+4. **Matriz de Testes Concebida na Spec (Spec-Designed Verification)**: Sem o dogma de ciclos TDD repetitivos, os cenários de teste (Unit, Integração, Mutação, Regressão e E2E) são desenhados diretamente na Spec técnica. O código implementado deve satisfazer a matriz planejada.
+5. **Regra de Capacidade de Subagentes (3x6)**:
    - Tarefas $\le 6$: Agente principal.
    - Tarefas de 7 a 18: Máximo de 3 subagentes balanceados em paralelo (máx 6 tarefas cada).
    - Tarefas $> 18$: Decomposição em Épicos e Sprints sequenciais.
-5. **Design System & UI Catalog-First**: Em projetos frontend com Design System interno ou tema dinâmico, é proibido usar componentes crus de terceiros ou hexadecimais fixos.
-6. **Git Worktree & Commits em Blocos Atômicos**: Proibidos commits monolíticos gigantes. Alterações são organizadas por camadas lógicas (Tipos $\rightarrow$ Services $\rightarrow$ UI $\rightarrow$ Testes).
-7. **Deploy 100% Human-in-the-Loop**: A IA nunca executa deploys em produção de forma autônoma.
+6. **Design System & UI Catalog-First**: Em projetos frontend com Design System interno ou tema dinâmico, é proibido usar componentes crus de terceiros ou hexadecimais fixos.
+7. **Git Worktree & Commits em Blocos Atômicos**: Proibidos commits monolíticos gigantes. Alterações são organizadas por camadas lógicas (Tipos $\rightarrow$ Services $\rightarrow$ UI $\rightarrow$ Testes).
+8. **Deploy 100% Human-in-the-Loop**: A IA nunca executa deploys em produção de forma autônoma.
+
+---
+
+## 🔬 Os 4 Pilares de Confiabilidade & Hardening Determinístico
+
+O harness incorpora quatro salvaguardas industriais orquestradas por hooks nativos:
+
+```
+┌─────────────────────────────────────────────────────────────────────────────────────────┐
+│                                OMNI QUALITY QUADRANT                                    │
+├──────────────────────┬──────────────────────────┬───────────────────┬───────────────────┤
+│ 1. TEST MATRIX       │ 2. DEPENDENCY HYGIENE    │ 3. MODULE BUDGET  │ 4. COMPLEXITY     │
+│ Coverage >= 80%      │ Zero Ciclos (Madge)      │ Max 250 LOC/file  │ McCabe M < 5      │
+│ Mutação >= 80%       │ Zero Dead Code (Knip)    │ Anti-God Files    │ Bloqueio em M >= 8│
+│ Regressão & E2E POM  │ Auditoria de Vulnerab.   │ Arquivos Enxutos  │ CRAP Score <= 15  │
+└──────────────────────┴──────────────────────────┴───────────────────┴───────────────────┘
+```
+
+1. **Test Matrix (`test-matrix.sh`)**:
+   - **Coverage Determinístico**: $\ge 80\%$ global e em arquivos alterados ($\ge 90\%$ em domínio crítico).
+   - **Testes de Mutação (Stryker)**: Eliminação de mutantes sintéticos para garantir asserções reais (Mutation Score $\ge 80\%$).
+   - **Suíte de Regressão**: Validação de regressão delta e preservação de contratos.
+   - **E2E Headless (Playwright)**: Testes de ponta a ponta com Page Object Model (POM) e zero console errors.
+
+2. **Dependency Hygiene (`dependency-guard.sh`)**:
+   - Bloqueio estrito de dependências circulares com `madge`.
+   - Remoção de dependências órfãs e exports mortos com `knip`.
+   - Auditoria contínua de vulnerabilidades de pacotes via `npm audit`.
+
+3. **Module Budget (`module-budget-guard.sh`)**:
+   - Limite de 250 linhas de código por arquivo (alerta a partir de 180 linhas).
+   - Decomposição obrigatória de controladores ou serviços monolíticos (*God Files*).
+
+4. **Complexidade Ciclomática & Métrica CRAP (`complexity-guard.sh`)**:
+   - McCabe $M < 5$ (padrão ideal), com bloqueio automático se $M \ge 8$.
+   - Auditoria do índice de risco:
+     $$CRAP(m) = comp(m)^2 \times (1 - cov(m)/100)^3 + comp(m) \le 15$$
 
 ---
 

@@ -1,61 +1,77 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 🔬 Omni Hardening Sensor
-# Sensor automatizado de validação de qualidade, complexidade ciclomática (M < 5) e isolamento multi-tenant.
+# 🔬 Omni Hardening Sensor — Self-Verification Gateway
+# Roda os portões determinísticos e grava um relatório legível por máquina em
+# .harness/reports/last-verification.json, para que o agente leia, corrija e
+# rode de novo (loop de auto-verificação) sem depender de um humano.
+#
+# Portões: tenant · tests · deps · module-budget · complexity
 
-echo "🔍 [HARDENING SENSOR] Iniciando varredura rigorosa de integridade..."
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPORT_DIR=".harness/reports"
+REPORT_FILE="$REPORT_DIR/last-verification.json"
+mkdir -p "$REPORT_DIR"
 
 FAILED=0
+GATE_RESULTS=""
 
-# 1. Checagem de Isolamento Multi-Tenant
-echo "🛡️ [1/3] Verificando isolamento estrito multi-tenant em arquivos modificados..."
-MODIFIED_DB_FILES=$(git diff --name-only --cached 2>/dev/null | grep -E '\.(ts|js)$' || git status -s 2>/dev/null | awk '{print $2}' | grep -E '\.(ts|js)$' || true)
+# Executa um portão, captura o log e registra pass/fail.
+run_gate() {
+  local id="$1"; shift
+  local log="$REPORT_DIR/$id.log"
+  echo ""
+  echo "▶ [$id]"
+  if "$@" >"$log" 2>&1; then
+    echo "  ✅ pass"
+    GATE_RESULTS="$GATE_RESULTS{\"gate\":\"$id\",\"status\":\"pass\",\"log\":\"$log\"},"
+  else
+    echo "  ❌ fail — detalhes em $log"
+    tail -n 15 "$log" | sed 's/^/     /'
+    GATE_RESULTS="$GATE_RESULTS{\"gate\":\"$id\",\"status\":\"fail\",\"log\":\"$log\"},"
+    FAILED=1
+  fi
+}
 
-if [ -n "$MODIFIED_DB_FILES" ]; then
-  for file in $MODIFIED_DB_FILES; do
+tenant_check() {
+  local files rc=0
+  files="$(git diff --name-only HEAD 2>/dev/null; git ls-files --others --exclude-standard 2>/dev/null)"
+  for file in $(echo "$files" | sort -u | grep -E '\.(ts|js)$' || true); do
     [ -f "$file" ] || continue
-    # Se o arquivo faz query no banco de dados mas não contém tenant_id
-    if grep -E "(db\.|selectFrom|updateTable|deleteFrom|insertInto)" "$file" > /dev/null 2>&1; then
-      if ! grep -E "tenant_id" "$file" > /dev/null 2>&1; then
-        echo "❌ [ERRO TENANT] Consulta ao banco de dados sem filtro explícito de 'tenant_id' em: $file"
-        FAILED=1
-      fi
+    if grep -qE "(selectFrom|updateTable|deleteFrom|insertInto)" "$file" && ! grep -q "tenant_id" "$file"; then
+      echo "Consulta sem filtro 'tenant_id': $file"
+      rc=1
     fi
   done
-fi
+  return "$rc"
+}
 
-if [ "$FAILED" -eq 0 ]; then
-  echo "✅ [1/3] Nenhuma violação de isolamento multi-tenant detectada."
-fi
+echo "🔬 [HARDENING SENSOR] Iniciando auto-verificação..."
 
-# 2. Checagem de Complexidade Ciclomática (M < 5)
-echo "🧹 [2/3] Verificando complexidade ciclomática e tamanho de arquivos..."
-if command -v npx >/dev/null 2>&1 && [ -f "package.json" ]; then
-  if grep -q "eslint" package.json 2>/dev/null; then
-    echo "ℹ️ Executando ESLint com verificação de complexidade..."
-    npx eslint --rule 'complexity: ["error", 5]' src/ 2>/dev/null || {
-      echo "⚠️ [ALERTA COMPLEXIDADE] Detectada função com complexidade ciclomática >= 5."
-    }
-  fi
-fi
-echo "✅ [2/3] Checagem de complexidade concluída."
+run_gate tenant        tenant_check
+run_gate tests         "$SCRIPT_DIR/test-matrix.sh"
+run_gate deps          "$SCRIPT_DIR/dependency-guard.sh"
+run_gate module-budget "$SCRIPT_DIR/module-budget-guard.sh"
+run_gate complexity    "$SCRIPT_DIR/complexity-guard.sh"
+run_gate visual        "$SCRIPT_DIR/visual-change-detector.sh"
 
-# 3. Verificação de Testes e Build
-echo "🧪 [3/3] Executando suíte de testes..."
-if [ -f "package.json" ]; then
-  if grep -q '"test"' package.json; then
-    npm test -- --run || {
-      echo "❌ [ERRO TESTES] A suíte de testes falhou."
-      FAILED=1
-    }
-  fi
-fi
+STATUS="pass"
+[ "$FAILED" -ne 0 ] && STATUS="fail"
 
+cat >"$REPORT_FILE" <<EOF
+{
+  "status": "$STATUS",
+  "commit": "$(git rev-parse --short HEAD 2>/dev/null || echo unknown)",
+  "ranAt": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
+  "gates": [${GATE_RESULTS%,}]
+}
+EOF
+
+echo ""
+echo "📄 Relatório: $REPORT_FILE"
 if [ "$FAILED" -ne 0 ]; then
-  echo "🚫 [HARDENING SENSOR] Verificação FALHOU. Corrija os apontamentos acima antes do handoff."
+  echo "🚫 [HARDENING SENSOR] FALHOU. Leia os logs dos portões reprovados, corrija e rode de novo."
   exit 1
 fi
-
-echo "🎉 [HARDENING SENSOR] Todos os guardrails de qualidade e segurança foram APROVADOS!"
+echo "🎉 [HARDENING SENSOR] Todos os portões aprovados."
 exit 0

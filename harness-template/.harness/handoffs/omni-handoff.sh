@@ -99,9 +99,13 @@ Comandos:
 
   $(_bold "send")            Envia handoff para o próximo papel da esteira (BLOQUEANTE)
                 --from <role>   Papel remetente
-                --to <role>     Papel destinatário
+                --to <role>     Papel destinatário (omitir = Approval Gate)
                 --task <task-id>
                 [--summary <text>] Resumo do que foi entregue
+                [--escalate]    Sai do loop de auto-verificação e pede ajuda humana
+                Roda o sensor do papel antes de liberar:
+                  coder/refactorer/cleaner → pre-commit-check.sh
+                  guardian/architect/hardening/qa → hardening-sensor.sh
 
   $(_bold "receive")         Obtém a próxima tarefa da fila para o papel atual
                 --role <role>
@@ -110,7 +114,7 @@ Comandos:
                 --role <role> --task <task-id> --reason <motivo>
 
   $(_bold "approve")         Aprova tarefa no portão (também disponível no Dashboard)
-                --task <task-id>
+                --task <task-id> [--to <role>] [--pack <pack>]
 
   $(_bold "reject")          Rejeita tarefa com feedback (também disponível no Dashboard)
                 --task <task-id> --reason <motivo>
@@ -182,6 +186,7 @@ case "$CMD" in
     TO=""
     TASK=""
     SUMMARY=""
+    ESCALATE=""
     SKIP_VALIDATION="${OMNI_SKIP_VALIDATION:-}"
 
     while [[ $# -gt 0 ]]; do
@@ -190,6 +195,7 @@ case "$CMD" in
         --to)      TO="$2";      shift 2 ;;
         --task)    TASK="$2";    shift 2 ;;
         --summary) SUMMARY="$2"; shift 2 ;;
+        --escalate) ESCALATE=1; shift ;;
         --skip-validation) SKIP_VALIDATION=1; shift ;;
         *) _red "Opção desconhecida: $1"; exit 1 ;;
       esac
@@ -200,9 +206,34 @@ case "$CMD" in
     WORKTREE_DIR="$(_worktree_dir "$FROM" "$TASK")"
     BRANCH_REF="harness/$FROM/$TASK"
 
-    # Validação bloqueante do worktree
+    # Validação bloqueante do worktree (limpo + commit de handoff)
     if [ -z "$SKIP_VALIDATION" ]; then
       _validate_worktree "$WORKTREE_DIR" "$TASK"
+    fi
+
+    # Gate de auto-verificação por papel. Escalonamento pula o gate:
+    # o agente esgotou as tentativas e precisa de um humano.
+    if [ -z "$SKIP_VALIDATION" ] && [ -z "$ESCALATE" ]; then
+      case "$FROM" in
+        coder|refactorer|cleaner)               SENSOR="pre-commit-check.sh" ;;
+        guardian|architect|hardening|qa)        SENSOR="hardening-sensor.sh" ;;
+        *)                                      SENSOR="" ;;  # specifier e advisors
+      esac
+
+      if [ -n "$SENSOR" ]; then
+        RUN_DIR="$WORKTREE_DIR"
+        [ -d "$RUN_DIR" ] || RUN_DIR="$(git -C "$HARNESS_ROOT" rev-parse --show-toplevel 2>/dev/null || echo "$HARNESS_ROOT/..")"
+        SENSOR_PATH="$RUN_DIR/.harness/hooks/$SENSOR"
+        [ -x "$SENSOR_PATH" ] || SENSOR_PATH="$HARNESS_ROOT/hooks/$SENSOR"
+
+        _bold "🔬 [SELF-VERIFY] Rodando $SENSOR para o papel '$FROM'..."
+        if ! (cd "$RUN_DIR" && "$SENSOR_PATH"); then
+          _red "⛔ [HANDOFF BLOQUEADO] Sensores reprovaram o trabalho de '$FROM'."
+          _yellow "   Corrija e rode de novo. Após 3 tentativas sem sucesso, escale:"
+          _yellow "   omni-handoff.sh send --from $FROM --task $TASK --escalate --summary \"<o que bloqueia>\""
+          exit 1
+        fi
+      fi
     fi
 
     # Extrai info do commit
@@ -210,8 +241,13 @@ case "$CMD" in
 
     NOW="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 
-    # Se --to não informado: envia para attention (papel final)
-    if [ -z "$TO" ]; then
+    # Destino: escalonamento e papel final vão para o Approval Gate
+    if [ -n "$ESCALATE" ]; then
+      TO=""
+      FILE="$ATTENTION_DIR/${TASK}.json"
+      STATUS="blocked_needs_human"
+      _red "🆘 [ESCALATE] '$FROM' esgotou o loop de auto-verificação. Enviando para humano."
+    elif [ -z "$TO" ]; then
       FILE="$ATTENTION_DIR/${TASK}.json"
       STATUS="waiting_approval"
       _yellow "⚠️  Sem --to informado: tarefa enviada para Approval Gate."
@@ -333,9 +369,14 @@ EOF
   # ─── approve ─────────────────────────────────────────────
   approve)
     TASK=""
+    NEXT_ROLE=""
+    PACK_OVERRIDE=""
+
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --task) TASK="$2"; shift 2 ;;
+        --to)   NEXT_ROLE="$2"; shift 2 ;;
+        --pack) PACK_OVERRIDE="$2"; shift 2 ;;
         *) _red "Opção desconhecida: $1"; exit 1 ;;
       esac
     done
@@ -352,16 +393,62 @@ EOF
     COMMIT_SHA_VAL="$(grep -o '"commitSha": "[^"]*' "$ATTN_FILE" | cut -d'"' -f4)"
     NOW="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 
-    # Tabela de próximo papel (espelha os pack JSONs)
-    case "$ROLE" in
-      specifier)            NEXT_ROLE="coder" ;;
-      coder)                NEXT_ROLE="refactorer" ;;
-      refactorer|cleaner)   NEXT_ROLE="guardian" ;;
-      hardening)            NEXT_ROLE="qa" ;;
-      guardian|qa|architecture-advisor) NEXT_ROLE="done" ;;
-      *) NEXT_ROLE="done" ;;
-    esac
+    # Se --to não foi especificado manualmente, resolve pelo pack ativo
+    if [ -z "$NEXT_ROLE" ]; then
+      ACTIVE_PACK="${PACK_OVERRIDE:-}"
+      if [ -z "$ACTIVE_PACK" ] && grep -q '"pack":' "$ATTN_FILE"; then
+        ACTIVE_PACK="$(grep -o '"pack": "[^"]*' "$ATTN_FILE" | cut -d'"' -f4)"
+      fi
+      if [ -z "$ACTIVE_PACK" ] && [ -f "$HARNESS_ROOT/pack.json" ]; then
+        ACTIVE_PACK="$(grep -o '"name": "[^"]*' "$HARNESS_ROOT/pack.json" | cut -d'"' -f4 || echo "")"
+      fi
 
+      # 1. Tenta resolver via arquivo do pack em .harness/packs/<pack>.json
+      PACK_FILE="$HARNESS_ROOT/packs/${ACTIVE_PACK:-four-pack}.json"
+      if [ -f "$PACK_FILE" ] && command -v node >/dev/null 2>&1; then
+        RESOLVED_NEXT=$(node -e "
+          const fs = require('fs');
+          try {
+            const p = JSON.parse(fs.readFileSync('$PACK_FILE', 'utf8'));
+            const roleObj = p.roles.find(r => r.id === '$ROLE');
+            console.log(roleObj && roleObj.next_role ? roleObj.next_role : 'done');
+          } catch(e) { console.log('done'); }
+        " 2>/dev/null || echo "")
+        [ -n "$RESOLVED_NEXT" ] && NEXT_ROLE="$RESOLVED_NEXT"
+      fi
+
+      # 2. Fallback de transição canônica se não resolvido
+      if [ -z "$NEXT_ROLE" ]; then
+        if [ "$ACTIVE_PACK" = "six-pack" ]; then
+          case "$ROLE" in
+            specifier)  NEXT_ROLE="coder" ;;
+            coder)      NEXT_ROLE="cleaner" ;;
+            cleaner|refactorer) NEXT_ROLE="architect" ;;
+            architect|guardian) NEXT_ROLE="hardening" ;;
+            hardening)  NEXT_ROLE="qa" ;;
+            qa)         NEXT_ROLE="done" ;;
+            *)          NEXT_ROLE="done" ;;
+          esac
+        elif [ "$ACTIVE_PACK" = "two-pack" ]; then
+          case "$ROLE" in
+            coder)      NEXT_ROLE="cleaner" ;;
+            cleaner|refactorer) NEXT_ROLE="done" ;;
+            *)          NEXT_ROLE="done" ;;
+          esac
+        else
+          # Padrão Four-Pack
+          case "$ROLE" in
+            specifier)  NEXT_ROLE="coder" ;;
+            coder)      NEXT_ROLE="refactorer" ;;
+            refactorer|cleaner) NEXT_ROLE="guardian" ;;
+            guardian|qa) NEXT_ROLE="done" ;;
+            *)          NEXT_ROLE="done" ;;
+          esac
+        fi
+      fi
+    fi
+
+    _green "ℹ️ Transição de papel para '$TASK': $ROLE ➔ $NEXT_ROLE"
     rm -f "$ATTN_FILE"
 
     if [ "$NEXT_ROLE" = "done" ]; then

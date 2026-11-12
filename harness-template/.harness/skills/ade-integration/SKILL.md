@@ -58,7 +58,7 @@ O Omni-Forge **não substitui** sua ADE de preferência. Ele é a **camada de go
 ```bash
 # Agente Claude Code no worktree do specifier:
 
-# 1. Trabalha na spec técnica e contratos SDD
+# 1. Trabalha na spec técnica, contratos SDD e Matriz de Testes
 # 2. Commita no worktree isolado
 git add -A
 git commit -m "handoff(T-001): define contracts and acceptance criteria for checkout-v2 flow"

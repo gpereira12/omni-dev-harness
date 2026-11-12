@@ -1,0 +1,16 @@
+# Padrões do gate visual (hooks/visual-change-detector.sh). Copie para visual-paths.conf e
+# ajuste ao projeto. Uma regra por linha: visual:<regex>, test:<regex>, ignore:<regex>.
+#
+# Frontend e textos
+visual:\.(tsx|jsx|vue|svelte|astro|css|scss|html)$
+visual:(^|/)(i18n|locales|translations)/
+# Contrato que a UI consome
+visual:openapi.*\.(json|ya?ml)$
+visual:(^|/)__generated__/
+# Backend cuja resposta a UI renderiza (ajuste ao projeto)
+# visual:(^|/)api/.*/(models|schemas|serializers)\.py$
+#
+# O que conta como teste visual
+test:(^|/)__tests__/
+test:\.(test|spec)\.(t|j)sx?$
+test:(^|/)e2e/

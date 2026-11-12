@@ -38,18 +38,37 @@ Em arquiteturas distribuídas, todo design deve documentar formalmente suas esco
 
 ---
 
-## 4. Architectural Fitness Functions (Testes de Arquitetura)
+## 4. Architectural Fitness Functions & Métricas Estáticas
 
-A arquitetura não pode ser apenas um documento esquecido; ela deve ser validada por testes automáticos no CI/CD:
-- **Regra de Dependência**: O Core de Negócio nunca pode importar pacotes de infraestrutura (`@prisma/client`, `express`, `axios`).
-- **Complexidade Ciclomática**: Nenhuma função pode exceder complexidade ciclomática > 10.
-- **Tamanho de Arquivo**: Módulos não devem ultrapassar 300 linhas de código.
+A arquitetura não pode ser apenas um documento estático; ela é validada ativamente por testes e sensores no pipeline:
+
+### 4.1. Governança e Higiene de Dependências
+- **Acoplamento Aferente/Eferente & Ausência de Ciclos**: O Core de Negócio nunca pode importar pacotes de infraestrutura ou detalhe. É estritamente proibida a presença de dependências circulares (`madge --circular`).
+- **Detecção de Código Morto & Pacotes Órfãos**: Análise estática via `knip` para eliminar bibliotecas não importadas e exports obsoletos.
+- **Auditoria de Vulnerabilidades**: Varredura contínua (`npm audit`) com bloqueio para severidades `high` e `critical`.
+
+### 4.2. Orçamento de Módulos (Module Budgets) & God File Prevention
+- **Limite de Linhas de Código (LOC Budget)**:
+  - Tamanho recomendado: $\le 150$ LOC por arquivo.
+  - Alerta: $> 180$ LOC.
+  - Teto rígido: $\le 250$ LOC. Violações são bloqueadas pelo sensor `.harness/hooks/module-budget-guard.sh`.
+- **Prevenção de Classes Monolíticas**: Arquivos com múltiplas responsabilidades devem ser fatiados em use cases puros, comandos, queries ou sub-handlers especializados.
+
+### 4.3. Complexidade Ciclomática (McCabe) & Métrica CRAP
+- **Complexidade Ciclomática ($M$)**:
+  - $M < 5$: Padrão ideal (função simples, pura e testável).
+  - $M = 5 \text{ a } 7$: Atenção / Alerta no sensor.
+  - $M \ge 8$: Bloqueante em novo código. Exige decomposição via Strategy Pattern ou early returns.
+- **Métrica CRAP (Change Risk Anti-Patterns)**:
+  $$CRAP(m) = comp(m)^2 \times (1 - cov(m)/100)^3 + comp(m)$$
+  - Limite seguro do ecossistema: $CRAP(m) \le 15$.
+  - Se um método possui complexidade moderada, sua cobertura de testes deve ser proporcionalmente elevada para manter o índice abaixo de 15.
 
 ---
 
 ## 5. Template Canônico de ADR (Architecture Decision Record)
 
-Toda decisão estrutural no projeto deve ser registrada em `.planning/adr/ADR-XXX.md`:
+Toda decisão estrutural no projeto deve ser registrada em `.planning/decisions/ADR-XXX.md`:
 
 ```markdown
 # ADR-001: [Título Curto da Decisão]

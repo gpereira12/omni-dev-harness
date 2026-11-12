@@ -2,14 +2,15 @@
 set -euo pipefail
 
 # 🚦 Sensor de Código Determinístico (Definition of Done)
-echo "🔍 [PRE-COMMIT] Iniciando verificação de qualidade..."
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+echo "🔍 [PRE-COMMIT] Iniciando verificação rápida de integridade..."
 
 # 1. Validação de .env.example
 if [ -f ".env.example" ] && [ -f ".env" ]; then
   echo "🔍 [1/6] Validando variáveis de ambiente..."
   MISSING_VARS=0
   while IFS='=' read -r key _; do
-    # Ignora comentários e linhas vazias
     [[ "$key" =~ ^#.*$ ]] && continue
     [[ -z "$key" ]] && continue
     if ! grep -q "^${key}=" .env; then
@@ -27,7 +28,7 @@ if git diff --cached 2>/dev/null | grep -E 'VITE_AUTH_DEV=true|VITE_APP_BRAND=' 
 fi
 
 # 3. Bloqueio de dados mockados em arquivos de produção (Zero Mock-Leaks)
-echo "🔍 [2/6] Validando ausência de dados mockados em arquivos de produção..."
+echo "🔍 [3/8] Validando ausência de dados mockados em arquivos de produção..."
 STAGED_PROD_CODE_FILES=$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null | grep -E '\.(ts|tsx|js|jsx|cs|py|java|go)$' | grep -vE '(\.test\.|\.spec\.|\/__tests__\/|\/mocks?\/|\.stories\.|\.mock\.|fixtures|seed|Tests\/|Test\/)' || true)
 
 if [ -n "$STAGED_PROD_CODE_FILES" ]; then
@@ -43,37 +44,53 @@ if [ -n "$STAGED_PROD_CODE_FILES" ]; then
 fi
 
 # 4. Execução de Lint
-if npm run | grep -q "lint"; then
-  echo "🧹 [4/6] Executando linter..."
+if npm run 2>/dev/null | grep -q "lint"; then
+  echo "🧹 [4/8] Executando linter..."
   npm run lint
 else
-  echo "⏭️ [4/6] Script de lint não configurado. Pulando."
+  echo "⏭️ [4/8] Script de lint não configurado. Pulando."
 fi
 
-# 5. Execução de Typecheck / Build
+# 5. Verificação de Orçamento de Módulo (LOC)
+if [ -f "$SCRIPT_DIR/module-budget-guard.sh" ]; then
+  echo "📐 [5/8] Verificando limites de tamanho de módulos..."
+  "$SCRIPT_DIR/module-budget-guard.sh"
+else
+  echo "⏭️ [5/8] Sensor de módulo não encontrado. Pulando."
+fi
+
+# 6. Verificação de Complexidade Ciclomática
+if [ -f "$SCRIPT_DIR/complexity-guard.sh" ]; then
+  echo "🧠 [6/8] Verificando complexidade ciclomática..."
+  "$SCRIPT_DIR/complexity-guard.sh"
+else
+  echo "⏭️ [6/8] Sensor de complexidade não encontrado. Pulando."
+fi
+
+# 7. Execução de Typecheck / Build
 if ls *.sln 1> /dev/null 2>&1; then
-  echo "🏗️ [5/6] Validando compilação .NET Solution (dotnet build)..."
+  echo "🏗️ [7/8] Validando compilação .NET Solution (dotnet build)..."
   dotnet build --nologo -v q
 elif ls *.csproj 1> /dev/null 2>&1; then
-  echo "🏗️ [5/6] Validando compilação .NET Project (dotnet build)..."
+  echo "🏗️ [7/8] Validando compilação .NET Project (dotnet build)..."
   dotnet build --nologo -v q
 elif npm run 2>/dev/null | grep -q "build"; then
-  echo "🏗️ [5/6] Validando compilação e tipagem (Build)..."
+  echo "🏗️ [7/8] Validando compilação e tipagem (Build)..."
   npm run build
 elif npm run 2>/dev/null | grep -q "typecheck"; then
-  echo "🏗️ [5/6] Validando tipagem TypeScript..."
+  echo "🏗️ [7/8] Validando tipagem TypeScript..."
   npm run typecheck
 else
-  echo "⏭️ [5/6] Script de build/typecheck não configurado. Pulando."
+  echo "⏭️ [7/8] Script de build/typecheck não configurado. Pulando."
 fi
 
-# 6. Execução de Testes
+# 8. Execução de Testes Automatizados
 if ls *.sln 1> /dev/null 2>&1; then
-  echo "🧪 [6/6] Executando testes automatizados .NET..."
+  echo "🧪 [8/8] Executando testes automatizados .NET..."
   dotnet test --no-build --nologo -v q || true
 elif npm run 2>/dev/null | grep -q "test"; then
-  echo "🧪 [6/6] Executando testes automatizados..."
-  npm test -- --run || npm test
+  echo "🧪 [8/8] Executando testes automatizados..."
+  npm test -- --run 2>/dev/null || npm test
 else
   echo "⏭️ [6/6] Script de testes não configurado. Pulando."
 fi

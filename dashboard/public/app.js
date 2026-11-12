@@ -694,9 +694,10 @@ function openTaskDetails(projectId, taskId) {
     currentRole.toUpperCase();
   const roleDescriptions = {
     specifier:
-      "Definindo contratos (.d.ts), interfaces, Zod schemas e fronteira de escopo (SDD)",
+    specifier:
+      "Definindo contratos (.d.ts), interfaces, Zod schemas, fronteira de escopo e Matriz de Testes (SDD)",
     coder:
-      "Implementando a solução cirúrgica baseada na spec e validando pelos sensores",
+      "Implementando a solução cirúrgica para satisfazer a spec e validando pelos sensores",
     cleaner: "Aplicando Clean Code, modularização e formatação",
     refactorer:
       "Refatorando código para manter complexidade ciclomática M < 5 e DRY",

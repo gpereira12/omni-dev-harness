@@ -1,25 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 🚀 Omni Dev Harness — Project Initializer (Com suporte nativo a SDD)
+# 🚀 Omni Dev Harness — Project Initializer (Com suporte nativo a SDD & Hardening)
 TARGET_DIR="${1:-.}"
 PROJECT_NAME="$(basename "$(cd "$TARGET_DIR" && pwd)")"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-echo "⚡ [OMNI HARNESS] Inicializando governança e SDD em: $TARGET_DIR (Projeto: $PROJECT_NAME)..."
+echo "⚡ [OMNI HARNESS] Inicializando governança, SDD e sensores determinísticos em: $TARGET_DIR (Projeto: $PROJECT_NAME)..."
 
-# 1. Copia a pasta .harness (hooks determinísticos, subagentes, packs e handoffs)
-echo "📁 [1/5] Instalando hooks determinísticos, subagentes, packs e esteira de handoffs..."
+# 1. Copia a pasta .harness (hooks determinísticos, subagentes, packs, configs e handoffs)
+echo "📁 [1/5] Instalando hooks determinísticos, subagentes, configs canônicas e esteira de handoffs..."
 mkdir -p "$TARGET_DIR/.harness"
 cp -R "$SCRIPT_DIR/harness-template/.harness/"* "$TARGET_DIR/.harness/"
 mkdir -p "$TARGET_DIR/.harness/handoffs/queue" "$TARGET_DIR/.harness/handoffs/attention" "$TARGET_DIR/.harness/handoffs/archive"
 chmod +x "$TARGET_DIR/.harness/hooks/"*.sh 2>/dev/null || true
 chmod +x "$TARGET_DIR/.harness/handoffs/"*.sh 2>/dev/null || true
 
-
 # 2. Cria AGENTS.md se não existir
 if [ ! -f "$TARGET_DIR/AGENTS.md" ]; then
-  echo "📄 [2/5] Gerando AGENTS.md com Invariantes de SDD e Capacidade (3x6)..."
+  echo "📄 [2/5] Gerando AGENTS.md com Invariantes de SDD, Testes, Módulos e Complexidade..."
   sed "s/{{PROJECT_NAME}}/$PROJECT_NAME/g" "$SCRIPT_DIR/harness-template/AGENTS.md.template" > "$TARGET_DIR/AGENTS.md"
 else
   echo "ℹ️ [2/5] AGENTS.md já existe. Preservando arquivo existente."
@@ -38,7 +37,7 @@ if [ ! -f "$TARGET_DIR/.planning/STATE.md" ]; then
 
 ## Current Status: Initialized with Omni Dev Harness & SDD Engine
 - **Sprint / Task Atual**: Setup de Governança
-- **Invariantes Ativas**: 18 REST Rules, SDD Evidence-Based, Zero Any, Subagent Capacity (3x6).
+- **Invariantes Ativas**: 18 REST Rules, SDD Evidence-Based, Matriz de Testes Concebida na Spec, Module Budget (LOC <= 250), Zero Circular Deps, McCabe M < 5.
 EOF
 fi
 
@@ -75,4 +74,5 @@ if [ -n "$skipped" ]; then
 fi
 
 echo "✅ [OMNI HARNESS] Projeto '$PROJECT_NAME' equipado com sucesso com Governança e SDD!"
-echo "💡 Para rodar o sensor de código: .harness/hooks/pre-commit-check.sh"
+echo "💡 Para rodar o sensor rápido de código: .harness/hooks/pre-commit-check.sh"
+echo "💡 Para rodar o orquestrador completo de qualidade: .harness/hooks/hardening-sensor.sh"
