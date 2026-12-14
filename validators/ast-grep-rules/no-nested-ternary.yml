@@ -1,0 +1,67 @@
+# Polyglot ast-grep rules: disallow nested ternary expressions (KISS / readability)
+# Note: Go has no ternary operator and is omitted intentionally.
+---
+id: no-nested-ternary-ts
+language: TypeScript
+severity: error
+message: "Nested ternary expressions are forbidden; extract a helper or use early returns."
+note: |
+  CAUSA RAIZ: Ternários aninhados aumentam a carga cognitiva e escondem ramos de decisão não testados.
+  CORREÇÃO: Extraia uma função auxiliar com early returns (`if (...) return ...`) ou use uma lookup table.
+rule:
+  kind: ternary_expression
+  has:
+    kind: ternary_expression
+    stopBy: end
+---
+id: no-nested-ternary-tsx
+language: Tsx
+severity: error
+message: "Nested ternary expressions are forbidden; extract a helper or use early returns."
+note: |
+  CAUSA RAIZ: Ternários aninhados em JSX/TSX dificultam a leitura da árvore de renderização e mascaram estados visuais.
+  CORREÇÃO: Extraia um subcomponente ou calcule o valor antes do `return` usando `if/else` com early return.
+rule:
+  kind: ternary_expression
+  has:
+    kind: ternary_expression
+    stopBy: end
+---
+id: no-nested-ternary-js
+language: JavaScript
+severity: error
+message: "Nested ternary expressions are forbidden; extract a helper or use early returns."
+note: |
+  CAUSA RAIZ: Ternários aninhados violam KISS e elevam a complexidade ciclomática em um único expression statement.
+  CORREÇÃO: Use `if/else` com early returns ou um `Map`/objeto de mapeamento.
+rule:
+  kind: ternary_expression
+  has:
+    kind: ternary_expression
+    stopBy: end
+---
+id: no-nested-ternary-php
+language: Php
+severity: error
+message: "Nested ternary expressions are forbidden in PHP; use explicit if/else or match."
+note: |
+  CAUSA RAIZ: Ternários aninhados em PHP reduzem a legibilidade e causam precedência ambígua.
+  CORREÇÃO: Substitua por expressão `match (...)` (PHP 8+) ou blocos `if/else` explícitos.
+rule:
+  kind: conditional_expression
+  has:
+    kind: conditional_expression
+    stopBy: end
+---
+id: no-nested-ternary-py
+language: Python
+severity: error
+message: "Nested conditional expressions are forbidden in Python; use explicit if/else."
+note: |
+  CAUSA RAIZ: Expressões condicionais (`a if cond else b`) aninhadas quebram a legibilidade Pythônica.
+  CORREÇÃO: Refatore para blocos `if/elif/else` explícitos ou uma função auxiliar com early returns.
+rule:
+  kind: conditional_expression
+  has:
+    kind: conditional_expression
+    stopBy: end

@@ -1,0 +1,45 @@
+# Kysely multi-tenant isolation rule: require tenant_id filter in queries
+---
+id: no-unfiltered-tenant-query-ts
+language: TypeScript
+severity: error
+message: "Consulta Kysely (`selectFrom`/`updateTable`/`deleteFrom`) sem filtro obrigatório `.where('tenant_id', ...)`."
+note: |
+  CAUSA RAIZ: Consultas sem filtro explícito de `tenant_id` violam o isolamento multi-tenant e podem vazar ou corromper dados entre clientes (IDOR/Cross-Tenant Leak).
+  CORREÇÃO: Encadeie `.where('tenant_id', '=', tenantId)` na consulta Kysely antes de `.execute()` / `.executeTakeFirst()`.
+ignores:
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/__tests__/**"
+rule:
+  any:
+    - pattern: $DB.selectFrom($$$)
+    - pattern: $DB.updateTable($$$)
+    - pattern: $DB.deleteFrom($$$)
+  not:
+    inside:
+      kind: call_expression
+      regex: "\\.where\\(\\s*['\"]tenant_id['\"]"
+      stopBy: end
+---
+id: no-unfiltered-tenant-query-js
+language: JavaScript
+severity: error
+message: "Consulta Kysely (`selectFrom`/`updateTable`/`deleteFrom`) sem filtro obrigatório `.where('tenant_id', ...)`."
+note: |
+  CAUSA RAIZ: Consultas sem filtro explícito de `tenant_id` violam o isolamento multi-tenant e podem vazar ou corromper dados entre clientes (IDOR/Cross-Tenant Leak).
+  CORREÇÃO: Encadeie `.where('tenant_id', '=', tenantId)` na consulta Kysely antes de `.execute()` / `.executeTakeFirst()`.
+ignores:
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/__tests__/**"
+rule:
+  any:
+    - pattern: $DB.selectFrom($$$)
+    - pattern: $DB.updateTable($$$)
+    - pattern: $DB.deleteFrom($$$)
+  not:
+    inside:
+      kind: call_expression
+      regex: "\\.where\\(\\s*['\"]tenant_id['\"]"
+      stopBy: end

@@ -1,0 +1,70 @@
+# Polyglot ast-grep rules: disallow debug artifacts outside tests
+---
+id: no-debug-artifacts-ts
+language: TypeScript
+severity: error
+message: "Artefato de debug (`console.log`, `debugger`, `window.alert`, `window.confirm`) proibido em código de produção."
+note: |
+  CAUSA RAIZ: Logs e diálogos de debug vazam informações internas, poluem stdout e quebram UX em produção.
+  CORREÇÃO: Remova o artefato de debug ou utilize o logger estruturado oficial do projeto.
+ignores:
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/__tests__/**"
+rule:
+  any:
+    - pattern: console.log($$$)
+    - pattern: debugger
+    - pattern: window.alert($$$)
+    - pattern: window.confirm($$$)
+---
+id: no-debug-artifacts-tsx
+language: Tsx
+severity: error
+message: "Artefato de debug (`console.log`, `debugger`, `window.alert`, `window.confirm`) proibido em código de produção."
+note: |
+  CAUSA RAIZ: Logs e diálogos de debug vazam informações internas, poluem stdout e quebram UX em produção.
+  CORREÇÃO: Remova o artefato de debug ou utilize o logger estruturado oficial do projeto.
+ignores:
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/__tests__/**"
+rule:
+  any:
+    - pattern: console.log($$$)
+    - pattern: debugger
+    - pattern: window.alert($$$)
+    - pattern: window.confirm($$$)
+---
+id: no-debug-artifacts-js
+language: JavaScript
+severity: error
+message: "Artefato de debug (`console.log`, `debugger`, `window.alert`, `window.confirm`) proibido em código de produção."
+note: |
+  CAUSA RAIZ: Logs e diálogos de debug vazam informações internas, poluem stdout e quebram UX em produção.
+  CORREÇÃO: Remova o artefato de debug ou utilize o logger estruturado oficial do projeto.
+ignores:
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/__tests__/**"
+rule:
+  any:
+    - pattern: console.log($$$)
+    - pattern: debugger
+    - pattern: window.alert($$$)
+    - pattern: window.confirm($$$)
+---
+id: no-debug-artifacts-php
+language: Php
+severity: error
+message: "Artefato de debug (`var_dump`, `dd`) proibido em código de produção."
+note: |
+  CAUSA RAIZ: `var_dump()` e `dd()` interrompem a execução ou expõem estruturas internas da aplicação na resposta HTTP.
+  CORREÇÃO: Remova a chamada de debug ou utilize o logger PSR-3 configurado.
+ignores:
+  - "**/*Test.php"
+  - "**/__tests__/**"
+rule:
+  any:
+    - pattern: var_dump($$$)
+    - pattern: dd($$$)

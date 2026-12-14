@@ -1,0 +1,53 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "react",
+    "oxc"
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn",
+    "pedantic": "warn"
+  },
+  "rules": {
+    "eslint/complexity": ["error", { "max": 7 }],
+    "eslint/max-depth": ["error", { "max": 3 }],
+    "eslint/max-params": ["warn", { "max": 4 }],
+    "eslint/no-nested-ternary": "error",
+    "eslint/no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+    "eslint/no-duplicate-imports": "error",
+    "eslint/no-var": "error",
+    "eslint/prefer-const": "error",
+    "eslint/eqeqeq": ["error", "always"],
+    "eslint/no-eval": "error",
+    "eslint/no-implied-eval": "error",
+    "eslint/no-console": "error",
+    "eslint/no-debugger": "error",
+    "eslint/no-alert": "error",
+    "eslint/no-else-return": "warn",
+    "typescript/no-explicit-any": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-non-null-assertion": "warn",
+    "typescript/consistent-type-imports": ["warn", { "prefer": "type-imports" }],
+    "unicorn/no-nested-ternary": "error",
+    "unicorn/no-abusive-eslint-disable": "error",
+    "unicorn/prefer-array-find": "warn",
+    "unicorn/prefer-includes": "warn",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "warn",
+    "react/jsx-no-duplicate-props": "error",
+    "oxc/no-const-enum": "warn"
+  },
+  "ignorePatterns": [
+    "node_modules/**",
+    "dist/**",
+    "build/**",
+    "vendor/**",
+    ".next/**",
+    "coverage/**",
+    "*.min.js"
+  ]
+}

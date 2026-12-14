@@ -1,0 +1,123 @@
+# Polyglot ast-grep rules (/no-comments): disallow excuse comments & bare lint/type suppressions
+---
+id: no-excuse-todo-comment
+language: TypeScript
+severity: error
+message: "Comentário de desculpa (TODO/FIXME/HACK/XXX/workaround/temporary) sem referência de ticket/SPEC."
+note: |
+  CAUSA RAIZ: Comentários TODO/FIXME/HACK sem rastreabilidade viram dívida técnica permanente e ocultam código incompleto.
+  CORREÇÃO: Resolva o problema agora ou referencie explicitamente um ticket/spec (ex: `// TODO(SPEC-123): ...` ou `// FIXME(#45): ...`).
+rule:
+  kind: comment
+  all:
+    - regex: "(?i)\\b(TODO|FIXME|HACK|XXX|workaround|temporary)\\b"
+    - not:
+        regex: "(?i)(SPEC-[0-9]+|#[0-9]+|[A-Z]{2,10}-[0-9]+)"
+---
+id: no-excuse-todo-comment-tsx
+language: Tsx
+severity: error
+message: "Comentário de desculpa (TODO/FIXME/HACK/XXX/workaround/temporary) sem referência de ticket/SPEC."
+note: |
+  CAUSA RAIZ: Comentários TODO/FIXME/HACK sem rastreabilidade viram dívida técnica permanente e ocultam código incompleto.
+  CORREÇÃO: Resolva o problema agora ou referencie explicitamente um ticket/spec (ex: `// TODO(SPEC-123): ...` ou `// FIXME(#45): ...`).
+rule:
+  kind: comment
+  all:
+    - regex: "(?i)\\b(TODO|FIXME|HACK|XXX|workaround|temporary)\\b"
+    - not:
+        regex: "(?i)(SPEC-[0-9]+|#[0-9]+|[A-Z]{2,10}-[0-9]+)"
+---
+id: no-excuse-todo-comment-js
+language: JavaScript
+severity: error
+message: "Comentário de desculpa (TODO/FIXME/HACK/XXX/workaround/temporary) sem referência de ticket/SPEC."
+note: |
+  CAUSA RAIZ: Comentários TODO/FIXME/HACK sem rastreabilidade viram dívida técnica permanente e ocultam código incompleto.
+  CORREÇÃO: Resolva o problema agora ou referencie explicitamente um ticket/spec (ex: `// TODO(SPEC-123): ...` ou `// FIXME(#45): ...`).
+rule:
+  kind: comment
+  all:
+    - regex: "(?i)\\b(TODO|FIXME|HACK|XXX|workaround|temporary)\\b"
+    - not:
+        regex: "(?i)(SPEC-[0-9]+|#[0-9]+|[A-Z]{2,10}-[0-9]+)"
+---
+id: no-excuse-todo-comment-py
+language: Python
+severity: error
+message: "Comentário de desculpa (TODO/FIXME/HACK/XXX/workaround/temporary) sem referência de ticket/SPEC."
+note: |
+  CAUSA RAIZ: Comentários TODO/FIXME/HACK sem rastreabilidade viram dívida técnica permanente e ocultam código incompleto.
+  CORREÇÃO: Resolva o problema agora ou referencie explicitamente um ticket/spec (ex: `# TODO(SPEC-123): ...` ou `# FIXME(#45): ...`).
+rule:
+  kind: comment
+  all:
+    - regex: "(?i)\\b(TODO|FIXME|HACK|XXX|workaround|temporary)\\b"
+    - not:
+        regex: "(?i)(SPEC-[0-9]+|#[0-9]+|[A-Z]{2,10}-[0-9]+)"
+---
+id: no-ts-ignore-or-nocheck
+language: TypeScript
+severity: error
+message: "Supressão `@ts-ignore` ou `@ts-nocheck` é proibida."
+note: |
+  CAUSA RAIZ: `@ts-ignore` e `@ts-nocheck` silenciam erros reais de tipo sem verificação de expiração.
+  CORREÇÃO: Corrija a tipagem na origem ou, em último caso, use `@ts-expect-error <motivo>` que falha quando o erro desaparecer.
+rule:
+  kind: comment
+  regex: "@ts-(ignore|nocheck)\\b"
+---
+id: no-ts-ignore-or-nocheck-tsx
+language: Tsx
+severity: error
+message: "Supressão `@ts-ignore` ou `@ts-nocheck` é proibida."
+note: |
+  CAUSA RAIZ: `@ts-ignore` e `@ts-nocheck` silenciam erros reais de tipo sem verificação de expiração.
+  CORREÇÃO: Corrija a tipagem na origem ou, em último caso, use `@ts-expect-error <motivo>` que falha quando o erro desaparecer.
+rule:
+  kind: comment
+  regex: "@ts-(ignore|nocheck)\\b"
+---
+id: no-bare-eslint-disable-ts
+language: TypeScript
+severity: error
+message: "Diretiva `eslint-disable` nua (sem regra específica) é proibida."
+note: |
+  CAUSA RAIZ: `eslint-disable` genérico desativa todas as regras de segurança e qualidade no bloco ou linha.
+  CORREÇÃO: Corrija o código ou desabilite apenas a regra específica com justificativa (ex: `// eslint-disable-next-line regra -- motivo`).
+rule:
+  kind: comment
+  regex: "eslint-disable(-next-line|-line)?\\s*(\\*/)?$"
+---
+id: no-bare-eslint-disable-tsx
+language: Tsx
+severity: error
+message: "Diretiva `eslint-disable` nua (sem regra específica) é proibida."
+note: |
+  CAUSA RAIZ: `eslint-disable` genérico desativa todas as regras de segurança e qualidade no bloco ou linha.
+  CORREÇÃO: Corrija o código ou desabilite apenas a regra específica com justificativa (ex: `// eslint-disable-next-line regra -- motivo`).
+rule:
+  kind: comment
+  regex: "eslint-disable(-next-line|-line)?\\s*(\\*/)?$"
+---
+id: no-bare-eslint-disable-js
+language: JavaScript
+severity: error
+message: "Diretiva `eslint-disable` nua (sem regra específica) é proibida."
+note: |
+  CAUSA RAIZ: `eslint-disable` genérico desativa todas as regras de segurança e qualidade no bloco ou linha.
+  CORREÇÃO: Corrija o código ou desabilite apenas a regra específica com justificativa (ex: `// eslint-disable-next-line regra -- motivo`).
+rule:
+  kind: comment
+  regex: "eslint-disable(-next-line|-line)?\\s*(\\*/)?$"
+---
+id: no-bare-py-type-ignore
+language: Python
+severity: error
+message: "Supressão `# type: ignore` nua (sem código de erro) é proibida."
+note: |
+  CAUSA RAIZ: `# type: ignore` sem código específico mascara novos erros de tipo introduzidos na mesma linha.
+  CORREÇÃO: Corrija a anotação de tipo ou especifique o código exato (ex: `# type: ignore[arg-type]`).
+rule:
+  kind: comment
+  regex: "#\\s*type:\\s*ignore\\s*$"

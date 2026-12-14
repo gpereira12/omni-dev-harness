@@ -1,0 +1,68 @@
+# Polyglot ast-grep rules: disallow `any` and weak untyped escape hatches
+---
+id: no-explicit-any-ts
+language: TypeScript
+severity: error
+message: "Avoid `any` in TypeScript; use `unknown` with type narrowing or a concrete type."
+note: |
+  CAUSA RAIZ: `any` desativa completamente o type-checker do TypeScript e propaga erros silenciosos de runtime entre módulos.
+  CORREÇÃO: Substitua por `unknown` com type narrowing (`typeof`, `in`, Zod) ou defina uma interface/type explícito.
+rule:
+  kind: predefined_type
+  regex: "^any$"
+---
+id: no-explicit-any-tsx
+language: Tsx
+severity: error
+message: "Avoid `any` in TSX; use `unknown` with type narrowing or a concrete type."
+note: |
+  CAUSA RAIZ: `any` em componentes TSX oculta contratos de props/eventos e quebra refatorações seguras.
+  CORREÇÃO: Defina uma interface de Props explícita ou utilize tipos de evento nativos do framework (ex: `React.ChangeEvent<HTMLInputElement>`).
+rule:
+  kind: predefined_type
+  regex: "^any$"
+---
+id: no-as-any-js-jsdoc
+language: JavaScript
+severity: warning
+message: "Avoid weak `@type {any}` JSDoc casts in JavaScript."
+note: |
+  CAUSA RAIZ: `@type {any}` em JSDoc anula a inferência estática e mascara incompatibilidades de contrato.
+  CORREÇÃO: Declare o tipo JSDoc concreto (ex: `@type {Record<string, unknown>}` ou `@typedef`).
+rule:
+  kind: comment
+  regex: "@type\\s*\\{\\s*any\\s*\\}"
+---
+id: no-mixed-type-php
+language: Php
+severity: warning
+message: "Avoid `mixed` type in PHP; prefer explicit union types or interfaces."
+note: |
+  CAUSA RAIZ: `mixed` em PHP abdica da verificação estática de tipos (PHPStan/Psalm) e exige checagens defensivas repetidas.
+  CORREÇÃO: Utilize union types explícitos (ex: `string|int|null`) ou uma interface de domínio.
+rule:
+  kind: primitive_type
+  regex: "^mixed$"
+---
+id: no-typing-any-py
+language: Python
+severity: error
+message: "Avoid `Any` in Python type hints; use `object`, `Protocol`, or `TypeVar`."
+note: |
+  CAUSA RAIZ: `typing.Any` desabilita a checagem de Mypy/Pyright para todo o grafo de chamadas dependente.
+  CORREÇÃO: Use `object` para valores opacos, `Protocol` para duck typing estrutural ou `TypeVar` para genéricos.
+rule:
+  any:
+    - pattern: "$PARAM: Any"
+    - pattern: "-> Any"
+---
+id: no-empty-interface-go
+language: Go
+severity: warning
+message: "Avoid legacy `interface{}` in Go; use `any` with generics or a concrete interface."
+note: |
+  CAUSA RAIZ: `interface{}` legado enfraquece a segurança de tipos em tempo de compilação e força type assertions em runtime.
+  CORREÇÃO: Prefira interfaces comportamentais pequenas ou type parameters genéricos (`[T any]`).
+rule:
+  kind: interface_type
+  regex: "^interface\\s*\\{\\s*\\}$"
