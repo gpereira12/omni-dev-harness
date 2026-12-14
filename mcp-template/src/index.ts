@@ -4,9 +4,9 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { devTools } from "./tools/dev-tools.js";
 import { gcpTools } from "./tools/gcp-tools.js";
 import { knowledgeTools } from "./tools/knowledge-tools.js";
-import { jevTools } from "./tools/jev-tools.js";
+import { decisionTools } from "./tools/decision-tools.js";
 
-const allTools = [...devTools, ...gcpTools, ...knowledgeTools, ...jevTools];
+const allTools = [...devTools, ...gcpTools, ...knowledgeTools, ...decisionTools];
 
 const server = new Server(
   {
