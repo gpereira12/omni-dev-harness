@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "1.0.0",
+  "project": "{{PROJECT_NAME}}",
+  "mode": "in-repo",
+  "stacks": {{STACKS_JSON}},
+  "validators": {{VALIDATORS_JSON}},
+  "budget": {
+    "maxLoc": 250,
+    "agentsMdMaxBytes": 12288
+  },
+  "knowledge": {
+    "okfVersion": "0.3",
+    "dir": "knowledge"
+  }
+}

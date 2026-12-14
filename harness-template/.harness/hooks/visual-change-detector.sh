@@ -2,10 +2,11 @@
 # Visual change detector — gate do hardening-sensor.
 #
 # Quando a mudança é VISUAL (frontend, i18n, contrato da API, ou backend que a UI renderiza),
-# exige duas evidências antes de dar a tarefa como pronta:
+# exige três evidências antes de dar a tarefa como pronta:
 #   1. testes de UI criados ou alterados (render/component/e2e);
 #   2. um roteiro de teste visual em .harness/reports/visual-test-<branch>.md
-#      (gerado pelo agente visual-qa a partir de .harness/configs/visual-test-plan.template.md).
+#      (gerado pelo agente visual-qa a partir de .harness/configs/visual-test-plan.template.md);
+#   3. capturas reais Desktop (1280x800) e Mobile (390x844) em .planning/evidence/<SPEC_ID ou BRANCH>/.
 #
 # Padrões por projeto em .harness/configs/visual-paths.conf (uma regra por linha):
 #   visual:<regex>   arquivo que muda o que o usuário vê
@@ -14,7 +15,9 @@
 # Sem o arquivo, valem os padrões genéricos abaixo.
 #
 # Variáveis: HARNESS_BASE (ref base; padrão origin/develop, depois origin/main, depois main),
-#            VISUAL_TEST_PLAN (caminho explícito do roteiro), VISUAL_GATE=off (desliga com aviso).
+#            VISUAL_TEST_PLAN (caminho explícito do roteiro), SPEC_ID (ID explícito da spec),
+#            VISUAL_SCREENSHOTS=skip (dispensa capturas somente se documentado no roteiro),
+#            VISUAL_GATE=off (desliga com aviso).
 set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
@@ -97,6 +100,29 @@ elif grep -q '<!-- TODO' "$PLAN"; then
   FAIL=1
 else
   echo "✅ Roteiro de teste visual: $PLAN"
+fi
+
+EVIDENCE_ID="${SPEC_ID:-}"
+[ -z "$EVIDENCE_ID" ] && EVIDENCE_ID="$(printf '%s\n%s\n' "$BRANCH" "$CHANGED" | grep -Eo 'SPEC-[0-9]+' | head -n1 || true)"
+EVIDENCE_ID="${EVIDENCE_ID:-$BRANCH}"
+EVIDENCE_DIR=".planning/evidence/${EVIDENCE_ID}"
+if [ ! -s "${EVIDENCE_DIR}/desktop.png" ] && [ -s ".planning/evidence/${BRANCH}/desktop.png" ]; then
+  EVIDENCE_DIR=".planning/evidence/${BRANCH}"
+fi
+
+if [ "${VISUAL_SCREENSHOTS:-on}" = "skip" ]; then
+  if [ -s "$PLAN" ] && grep -qi 'VISUAL_SCREENSHOTS=skip' "$PLAN"; then
+    echo "⚠️  VISUAL_SCREENSHOTS=skip documentado em $PLAN — capturas dispensadas."
+  else
+    echo "❌ VISUAL_SCREENSHOTS=skip exige justificativa explícita em $PLAN (cite VISUAL_SCREENSHOTS=skip)."
+    FAIL=1
+  fi
+elif [ -s "${EVIDENCE_DIR}/desktop.png" ] && [ -s "${EVIDENCE_DIR}/mobile.png" ]; then
+  echo "✅ Capturas visuais (Desktop + Mobile): ${EVIDENCE_DIR}/{desktop,mobile}.png"
+else
+  echo "❌ Faltam capturas reais Desktop (1280x800) e Mobile (390x844) em ${EVIDENCE_DIR}/"
+  echo "   Execute: node .harness/scripts/capture-ui-evidence.mjs --spec ${EVIDENCE_ID} --url <APP_URL>"
+  FAIL=1
 fi
 
 exit "$FAIL"

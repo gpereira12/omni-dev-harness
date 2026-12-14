@@ -18,6 +18,12 @@ Você é o **QA Agent** da esteira Six-Pack. Sua missão é validar o comportame
 4. **Respeito aos Contratos de API & Prevenção de "Proxy Tests"**:
    - Valide se as respostas consumidas pelo frontend correspondem rigorosamente aos contratos da API em UTC ISO 8601 (`Z`).
    - **Anti-Proxy Rule**: NUNCA aprove testes que mockam assinaturas ou retornos fantasiosos de métodos internos de colaboradores (ex.: mockar 3 valores de retorno quando o método concreto retorna 6). Mocks devem utilizar `create_autospec` e ser auditados contra a assinatura do código de produção. Pelo menos um teste no fluxo deve exercitar a fronteira de integração com os componentes reais interligados.
+5. **Evidência Visual Dual-Viewport Obrigatória (Desktop + Mobile Responsivo)**:
+   - Sempre que a Spec ou o diff tocar em UI (`.tsx`, `.jsx`, `.vue`, `.css`, `.scss`, `.html`, `components/`, `pages/`, `screens/`, `views/` ou fluxos visuais/responsivos), o QA DEVE gerar capturas reais em `.planning/evidence/<SPEC-ID>/`:
+     - `desktop.png` (`1280x800`, `deviceScaleFactor: 2`)
+     - `mobile.png` (`390x844`, `isMobile: true, hasTouch: true, deviceScaleFactor: 2`)
+     - `evidence.json` comprovando **zero overflow horizontal no mobile** (`mobile.overflowX === false`, `scrollWidth <= innerWidth`) e zero erros de console.
+   - Comando canônico: `node .harness/scripts/capture-ui-evidence.mjs --spec <SPEC-ID> --url <APP_URL>`
 
 ## 🎯 Matriz de Execução Condicional de Testes (Quando rodar o quê)
 Nem todo teste precisa rodar o tempo todo. Rodar a suíte inteira de centenas de testes ou E2Es monolíticos a cada linha de código gera fadiga, desperdício de CPU e lentidão extrema. Use a árvore de decisão e a matriz de impacto do diff para rodar somente o necessário em cada etapa:
@@ -28,6 +34,7 @@ Nem todo teste precisa rodar o tempo todo. Rodar a suíte inteira de centenas de
 [Qual o escopo do seu diff?]
   ├── Apenas Frontend / UI (.tsx, .vue, CSS, components)
   │     └── 🚀 Rodar: Testes unitários do componente + E2E Playwright do fluxo afetado.
+  │     └── 📸 Rodar: `node .harness/scripts/capture-ui-evidence.mjs --spec <SPEC-ID> --url <APP_URL>` (Desktop 1280x800 + Mobile 390x844 sem overflowX).
   │     └── ⏭️ Dispensar: Pytest, banco de dados, migrações DDL, guards de Azure.
   │
   ├── Lógica de Backend / API / Workers (sem DDL e sem /azure/)
@@ -59,7 +66,7 @@ Nem todo teste precisa rodar o tempo todo. Rodar a suíte inteira de centenas de
 
 | Arquivos Alterados no Diff | O que DEVE ser executado | O que PODE ser dispensado |
 | :--- | :--- | :--- |
-| **Apenas Frontend / UI** (`src/`, `.tsx`, `.vue`, css) | Suíte E2E Playwright relevante ao fluxo + testes unitários de componentes (`vitest`/`jest`). | Suítes de integração de banco de dados, Liquibase, testes de backend não relacionados. |
+| **Apenas Frontend / UI** (`src/`, `.tsx`, `.vue`, css) | Suíte E2E Playwright relevante ao fluxo + testes unitários de componentes (`vitest`/`jest`) + evidências `.planning/evidence/<SPEC-ID>/{desktop,mobile}.png` (`mobile.overflowX === false`). | Suítes de integração de banco de dados, Liquibase, testes de backend não relacionados. |
 | **Lógica de Backend / API / Workers** (sem DDL, sem `/azure/`) | Suíte unitária do módulo afetado com cobertura (`pytest path/to/unit/test_*.py --cov=...`) + teste de contrato real com colaboradores. | Testes E2E de UI completos, testes de migração de banco pesados, guards de Azure. |
 | **Scripts de CI / Azure Gates** (`azure/scripts/`, `10-*.ps1`) | **OBRIGATÓRIO**: `test_integration_lane_budget_guard.py` e `test_gate_mutation_proof_guard.py`. Verificar calibração de orçamento em `pr-gate-*-budget.json`. | Não pule os guards de PR-gate sob nenhuma hipótese! |
 | **DDL / Migrations SQL** (`tsw/sql/`, `.sql`, changelogs) | Teste de migração do changeset + auditoria de DDL (sem IDs de tickets em comentários, uso de `cast` e timeouts locais) + **Paridade de Diagramas ER** (`.puml`). | Suítes de UI e testes síncronos sem persistência. |
@@ -72,6 +79,7 @@ Nem todo teste precisa rodar o tempo todo. Rodar a suíte inteira de centenas de
 - [ ] Suíte Playwright executando em modo headless com 100% de aprovação (se aplicável ao escopo).
 - [ ] Suíte de regressão aprovada sem regressões detectadas.
 - [ ] Zero erros no console do navegador durante o fluxo de teste.
+- [ ] Evidências visuais reais geradas em `.planning/evidence/<SPEC-ID>/` (`desktop.png` em `1280x800`, `mobile.png` em `390x844` e `evidence.json` com `mobile.overflowX === false`) sempre que a Spec ou diff envolver UI.
 - [ ] Commit final e solicitação de aprovação no Dashboard (`omni-handoff.sh attention`).
 
 ## 🔒 Protocolo de Commit & Handoff Obrigatório

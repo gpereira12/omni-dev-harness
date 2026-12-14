@@ -8,20 +8,40 @@ set -euo pipefail
 
 MAX_LINES="${MAX_LINES:-250}"
 WARN_LINES="${WARN_LINES:-180}"
-MODE="${1:---changed}"
+MODE="--changed"
+STRICT="${OMNI_STRICT:-0}"
 FAILED=0
 
-echo "📐 [MODULE BUDGET] Verificando limites de tamanho de arquivos (Teto: ${MAX_LINES} LOC)..."
+for arg in "$@"; do
+  case "$arg" in
+    --all) MODE="--all" ;;
+    --changed) MODE="--changed" ;;
+    --strict) STRICT=1 ;;
+  esac
+done
+
+echo "📐 [MODULE BUDGET] Verificando limites de tamanho de arquivos (Teto: ${MAX_LINES} LOC, strict=$STRICT)..."
 
 get_files() {
   if [ "$MODE" = "--all" ]; then
-    find src/ -type f 2>/dev/null | grep -E '\.(ts|js|tsx|jsx|go|py|rs)$' || true
+    [ -d "src" ] || return 0
+    find src/ -type f | grep -E '\.(ts|js|tsx|jsx|go|py|rs)$' || true
   else
-    # Apenas arquivos novos ou modificados
+    if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+      if [ "$STRICT" -eq 1 ]; then
+        echo "❌ [MODULE BUDGET] Diretório atual não é um repositório git válido (fail-closed)." >&2
+        return 1
+      fi
+      return 0
+    fi
+    local has_head=0
+    if git rev-parse --verify HEAD >/dev/null 2>&1; then
+      has_head=1
+    fi
     {
-      git diff --name-only --cached 2>/dev/null || true
-      git diff --name-only HEAD 2>/dev/null || true
-      git status -s 2>/dev/null | awk '{print $2}' || true
+      git diff --name-only --cached
+      [ "$has_head" -eq 1 ] && git diff --name-only HEAD
+      git ls-files --others --exclude-standard
     } | sort -u | grep -E '\.(ts|js|tsx|jsx|go|py|rs)$' || true
   fi
 }
@@ -45,7 +65,7 @@ for file in $FILES; do
   fi
 
   # Conta apenas linhas de código não vazias
-  LOC=$(grep -cve '^\s*$' "$file" || true)
+  LOC=$(awk 'NF{c++} END{print c+0}' "$file")
 
   if [ "$LOC" -gt "$MAX_LINES" ]; then
     OVERSIZED_FILES+=("$file ($LOC linhas)")
