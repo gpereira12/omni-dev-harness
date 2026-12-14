@@ -1,0 +1,32 @@
+{
+  "name": "@omni/dev-harness",
+  "version": "1.0.0",
+  "description": "The Universal AI Engineering Harness, Architecture Standards & Spec-Driven Development (SDD) Engine",
+  "type": "module",
+  "author": "Gabriel Pereira",
+  "license": "UNLICENSED",
+  "bin": {
+    "omni": "./bin/omni.js",
+    "omni-harness": "./bin/omni.js"
+  },
+  "scripts": {
+    "omni": "node ./bin/omni.js",
+    "doctor": "node ./bin/omni.js doctor",
+    "validate": "node ./bin/omni.js validate",
+    "test": "node --test tests/*.test.mjs",
+    "build:mcp": "npm --prefix mcp-template run build",
+    "mcp": "node mcp-template/dist/index.js",
+    "verify": "node ./bin/omni.js verify",
+    "harden": "node ./bin/omni.js harden",
+    "audit": "node ./bin/omni.js audit"
+  },
+  "files": [
+    "bin",
+    "harness-template",
+    "mcp-template/dist",
+    "mcp-template/package.json",
+    "frameworks",
+    ".agent",
+    "scripts"
+  ]
+}
