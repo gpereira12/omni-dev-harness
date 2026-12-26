@@ -49,41 +49,44 @@ O arquivo do Service Worker (`sw.js` ou similar) **NUNCA deve sofrer cache no se
 Cache-Control: no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0
 ```
 
-### B. Ciclo de Atualização Controlado (Opt-in UI)
-Nunca execute `self.skipWaiting()` silenciosamente durante o carregamento inicial caso a aplicação tenha sessões ativas com formulários ou rotas em uso, pois isso causa quebra de chunks dinâmicos (*ChunkLoadError*).
+### B. Ciclo de Atualização Controlado (Opt-in UI) + Navigation Preload
+Nunca execute `self.skipWaiting()` incondicionalmente ao atualizar uma sessão já controlada por um Service Worker anterior, pois isso invalida chunks em uso (*ChunkLoadError*). Permita ativação direta apenas no primeiro install ou mediante mensagem explícita `{ type: 'SKIP_WAITING' }` disparada pelo Toast de atualização, e habilite **Navigation Preload** no `activate` para eliminar latência de boot do SW:
 
-```typescript
-// hook canônico de registro e detecção de atualização no React/Vite
-import { useRegisterSW } from 'virtual:pwa-register/react';
-import { toast } from 'sonner';
-
-export function useServiceWorkerUpdate() {
-  const {
-    needRefresh: [needRefresh, setNeedRefresh],
-    updateServiceWorker,
-  } = useRegisterSW({
-    onRegistered(r) {
-      console.log('[SW] Registrado com sucesso:', r);
-    },
-    onRegisterError(error) {
-      console.error('[SW] Falha no registro:', error);
-    },
-  });
-
-  if (needRefresh) {
-    toast('Nova versão do sistema disponível!', {
-      description: 'Clique para atualizar para a versão mais recente.',
-      action: {
-        label: 'Atualizar agora',
-        onClick: () => updateServiceWorker(true),
-      },
-      duration: Infinity,
-    });
+```javascript
+// sw.js — Ativação controlada + Navigation Preload
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
   }
-}
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    if (self.registration.navigationPreload) {
+      await self.registration.navigationPreload.enable();
+    }
+    await self.clients.claim();
+  })());
+});
 ```
 
-### C. As 4 Estratégias Canônicas de Cache (Workbox Patterns)
+No cliente (Vue / React / Vanilla), escute `registration.waiting` e `updatefound` para exibir um Toast opt-in (`"Nova versão disponível"` → `registration.waiting.postMessage({ type: 'SKIP_WAITING' })`) e recarregue em `controllerchange`.
+
+### C. Cloudflare Workers Static Assets (`_headers` + `cloudflare.config.ts`)
+Em deploys modernos na Cloudflare (Workers Static Assets via `cf` CLI v1.4+ / Wrangler — nunca crie projetos novos em Pages legado), inclua `public/_headers` para blindar o CDN contra o Cache Trap:
+
+```text
+/sw.js
+  Cache-Control: no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0
+
+/manifest.webmanifest
+  Cache-Control: public, max-age=0, must-revalidate
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+```
+
+### D. As 4 Estratégias Canônicas de Cache (Workbox Patterns)
 
 | Estratégia | Cenário de Uso | Comportamento |
 | :--- | :--- | :--- |
@@ -94,38 +97,51 @@ export function useServiceWorkerUpdate() {
 
 ---
 
-## 3. Web App Manifest & Instalação
+## 3. Web App Manifest 2026 & Rich Install UI
 
-O arquivo `manifest.webmanifest` deve residir na raiz da aplicação pública e conter metadados estritos para disparar o "Rich Install UI" no Chromium:
+O arquivo `manifest.webmanifest` deve residir na raiz pública e declarar `id` estável, `display_override`, `categories`, `shortcuts` e ícones PNG com `purpose` estritamente separados (`"any"` vs `"maskable"` — **proibido** usar `"any maskable"` juntos, pois corta a safe-zone de 20%):
 
 ```json
 {
   "$schema": "https://json.schemastore.org/web-manifest-combined.json",
+  "id": "/",
   "name": "Omni Operations Portal",
   "short_name": "OmniOps",
   "description": "Portal Operacional e Gestão Multi-Tenant",
   "start_url": "/?utm_source=pwa",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone"],
   "orientation": "portrait-primary",
   "background_color": "#09090b",
   "theme_color": "#09090b",
+  "categories": ["productivity", "business"],
   "icons": [
     {
       "src": "/icons/icon-192x192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "/icons/icon-512x512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "/icons/icon-maskable-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Resumo de Hoje",
+      "short_name": "Hoje",
+      "url": "/?shortcut=today",
+      "icons": [{ "src": "/icons/icon-192x192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }
@@ -160,20 +176,25 @@ O arquivo `manifest.webmanifest` deve residir na raiz da aplicação pública e 
 
 Para eliminar a sensação de "site dentro de um WebView" e garantir fluidez nativa:
 
-### A. Suporte a Safe-Areas (iPhone Notch & Dynamic Island)
-O `index.html` deve incluir obrigatoriamente `viewport-fit=cover`:
+### A. Suporte a Safe-Areas & Acessibilidade WCAG 2.2 AA (Sem Bloqueio de Zoom)
+O `index.html` deve incluir obrigatoriamente `viewport-fit=cover` e **JAMAIS** usar `user-scalable=no` ou `maximum-scale=1.0` (violação bloqueante WCAG 2.2 AA / Lighthouse). Para impedir o auto-zoom do iOS Safari ao focar inputs, garanta `font-size >= 16px` nos controles de formulário:
 ```html
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 ```
 
-No CSS ou classes Tailwind:
+No CSS global:
 ```css
-/* Classes utilitárias para Safe Area */
+/* Safe Areas (Notch, Dynamic Island & Home Indicator) + Prevenção acessível de auto-zoom iOS */
 .safe-top {
   padding-top: env(safe-area-inset-top);
 }
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom);
+}
+@media (max-width: 768px) {
+  input, textarea, select {
+    font-size: 16px;
+  }
 }
 ```
 
@@ -286,5 +307,11 @@ Para aplicações com operação em áreas sem conectividade (operações logís
 [ API Backend    ]  [ ou Background Sync      ]
 ```
 
-1. **Storage Local**: Utilize IndexedDB encapsulado via **Dexie.js** ou a persistência nativa do **TanStack Query** (`@tanstack/react-query-persist-client`).
+1. **Storage Local & Persistência**: Utilize IndexedDB encapsulado via **Dexie.js** ou persistência do **TanStack Query**, invocando `navigator.storage?.persist()` após instalação para mitigar eviction de 7 dias no iOS.
 2. **Idempotência**: Toda mutação gerada offline deve conter um `clientMutationId: UUIDv7` para evitar duplicações quando a conexão for restaurada e a fila processada.
+
+---
+
+## 7. Edge Web Push (RFC 8291/8292 + Declarative Push 8030) & APIs Nativas 2026
+
+Consulte o guia complementar **[edge-webpush-and-2026-apis.md](./edge-webpush-and-2026-apis.md)** para implementação zero-dependency em Cloudflare Workers (`crypto.subtle` AES-128-GCM + VAPID ES256), envelope **Declarative Web Push (`web_push: 8030`)** compatível com Safari/iOS 18.4+ e Service Workers, **Screen Wake Lock API**, **App Badging API** e validação automatizada via `validators/pwa-audit.mjs` (`omni validate`).

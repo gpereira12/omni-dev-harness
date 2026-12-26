@@ -11,7 +11,8 @@ Single-source-of-truth code-quality, complexity, and module-budget validators sh
   - `max-depth <= 3`, `no-unused-vars`, `eqeqeq`, `no-duplicate-imports`, React hooks rules
 - `ast-grep-rules/no-nested-ternary.yml` — Polyglot `ast-grep` rules for TS, TSX, JS, PHP, and Python.
 - `ast-grep-rules/no-any-or-weak-types.yml` — Polyglot `ast-grep` rules forbidding `any` (TS/TSX/Python), `mixed` (PHP), `@type {any}` (JS), and legacy `interface{}` (Go).
-- `omni-validate.sh` — Portable CLI runner checking the `<=250 LOC` module budget and invoking installed native/Rust linters with graceful skip messages when a tool is absent.
+- `pwa-audit.mjs` — 2026 Modern PWA Standards gate checking Web App Manifest (`id`, separated `any`/`maskable` PNG icons), WCAG 2.2 AA viewport (`viewport-fit=cover`, zero `user-scalable=no`), controlled Service Worker `SKIP_WAITING` lifecycle, and `/sw.js` `Cache-Control: no-store` protection against CDN Cache Traps.
+- `omni-validate.sh` — Portable CLI runner checking the `<=250 LOC` module budget and invoking installed native/Rust linters + `pwa-audit.mjs` with graceful skip messages when not applicable.
 
 ## Usage
 

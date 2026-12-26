@@ -112,7 +112,7 @@ has_ext() {
 }
 
 # 1. Module Budget Check (<= 250 LOC)
-echo "--- [1/6] Module Budget (<= ${MAX_LOC} LOC) ---"
+echo "--- [1/7] Module Budget (<= ${MAX_LOC} LOC) ---"
 t0="$(now_ms)"
 BUDGET_LOG="$LOG_DIR/module-budget.log"
 : > "$BUDGET_LOG"
@@ -145,7 +145,7 @@ else
 fi
 
 # 2. JS/TS/React/Vue: oxlint & oxfmt
-echo "--- [2/6] JS/TS/Vue (oxlint / oxfmt) ---"
+echo "--- [2/7] JS/TS/Vue (oxlint / oxfmt) ---"
 if has_ext -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" -o -name "*.vue"; then
   # oxlint
   t0="$(now_ms)"
@@ -210,7 +210,7 @@ else
 fi
 
 # 3. Python: ruff
-echo "--- [3/6] Python (ruff) ---"
+echo "--- [3/7] Python (ruff) ---"
 t0="$(now_ms)"
 RUFF_LOG="$LOG_DIR/ruff.log"
 if has_ext -name "*.py"; then
@@ -242,7 +242,7 @@ else
 fi
 
 # 4. Go: golangci-lint or go vet
-echo "--- [4/6] Go (golangci-lint / go vet) ---"
+echo "--- [4/7] Go (golangci-lint / go vet) ---"
 t0="$(now_ms)"
 GO_LOG="$LOG_DIR/golangci-lint.log"
 if has_ext -name "*.go"; then
@@ -288,7 +288,7 @@ else
 fi
 
 # 5. PHP: php -l syntax check
-echo "--- [5/6] PHP (php -l) ---"
+echo "--- [5/7] PHP (php -l) ---"
 t0="$(now_ms)"
 PHP_LOG="$LOG_DIR/php-lint.log"
 if has_ext -name "*.php"; then
@@ -319,7 +319,7 @@ else
 fi
 
 # 6. Polyglot AST Rules: ast-grep
-echo "--- [6/6] Polyglot AST Rules (ast-grep) ---"
+echo "--- [6/7] Polyglot AST Rules (ast-grep) ---"
 t0="$(now_ms)"
 SG_LOG="$LOG_DIR/ast-grep.log"
 : > "$SG_LOG"
@@ -360,6 +360,34 @@ else
     FAILURES=$((FAILURES + 1))
   fi
   append_gate "ast-grep" "ast-grep" "missing_tool" 1 $((t1 - t0)) 0 "$SG_LOG"
+fi
+
+# 7. Modern 2026 PWA Standards Audit (Manifest, WCAG Viewport, SW Cache-Trap & Update Lifecycle)
+echo "--- [7/7] Modern PWA Standards (pwa-audit) ---"
+t0="$(now_ms)"
+PWA_LOG="$LOG_DIR/pwa-audit.log"
+if command -v node >/dev/null 2>&1 && [ -f "$SCRIPT_DIR/pwa-audit.mjs" ]; then
+  if node "$SCRIPT_DIR/pwa-audit.mjs" "$TARGET" >"$PWA_LOG" 2>&1; then
+    t1="$(now_ms)"
+    cat "$PWA_LOG"
+    if grep -q '\[skip\]' "$PWA_LOG" 2>/dev/null; then
+      append_gate "pwa-audit" "omni-pwa-audit" "skip" 0 $((t1 - t0)) 0 "$PWA_LOG"
+    else
+      append_gate "pwa-audit" "omni-pwa-audit" "pass" 0 $((t1 - t0)) 0 "$PWA_LOG"
+    fi
+  else
+    rc=$?
+    t1="$(now_ms)"
+    cat "$PWA_LOG"
+    FAILURES=$((FAILURES + 1))
+    fc="$(grep -c '×' "$PWA_LOG" 2>/dev/null || true)"
+    [ "${fc:-0}" -eq 0 ] && fc=1
+    append_gate "pwa-audit" "omni-pwa-audit" "fail" "$rc" $((t1 - t0)) "$fc" "$PWA_LOG"
+  fi
+else
+  t1="$(now_ms)"
+  echo "  [skip] node or pwa-audit.mjs unavailable." | tee "$PWA_LOG"
+  append_gate "pwa-audit" "omni-pwa-audit" "skip" 0 $((t1 - t0)) 0 "$PWA_LOG"
 fi
 
 EXIT_CODE=0
