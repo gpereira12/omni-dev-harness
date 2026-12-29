@@ -5,17 +5,20 @@ trigger: always_on
 # 🤖 AI Agent Governance & Model Tiering
 
 ## 1. Model Tiering Strategy: System 1 First
-To optimize cost and latency, agents must adhere to the three-tier execution model:
-- **Tier 0 (System 1 / Fast Decision & Retrieval)**: TypeSafe AI Jev / Jevgrep pattern.
-  - *Uses*: Structured decisions (Choice, Score, Noul/Boolean), fast routing, subagent assignment, intent triage, surgical code retrieval (`jev_grep`) to avoid reading whole files.
-  - *Latency & Cost*: 70–300ms, ~$0.042/1M input tokens, free output tokens.
-- **Tier 1 (Lightweight / 80% of generative tasks)**: Gemini 2.0 Flash, Flash-Lite, Claude Haiku, GPT-4o-mini.
-  - *Uses*: Code generation, CRUD, refactoring small modules, contract testing, schema mapping.
-- **Tier 2 (Deep Reasoning / 10-20% of tasks)**: Gemini 3.7 Pro, Claude 3.7 Sonnet.
-  - *Uses*: Complex architectural decisions, multi-step math/scheduling solvers, massive refactorings, security audits.
+To optimize cost and latency, agents must adhere to the four-tier execution model:
+- **Tier 0 (System 1 / Fast Decision & Lexical Lookup)**: `decision_evaluate`, `decision_check` (`gemini-decision-1`) e busca cirúrgica local (`surgical_grep` / alias `jev_grep` via `rg --json`).
+  - *Uses*: Structured decisions (Choice, Score, Noul/Boolean), fast routing, subagent assignment, intent triage, and exact symbol/pattern lookup without reading whole files.
+  - *Latency & Cost*: 50–300ms, ~$0.042/1M input tokens (decisions) / R$0 (local grep).
+- **Tier 0.5 (Local Bulk Reader — R$0)**: `bulk_read` via local Ollama (`qwen3.5:4b`, default) → Cloudflare Workers AI → Gemini Flash-Lite, with deterministic ripgrep fallback and server-side citation verification.
+  - *Uses*: Multi-file codebase understanding, cross-file tracing, and extracting verbatim verified XML snippets (`<file path="..." lines="Lx-Ly">`) before escalating to frontier models.
+  - *Cost*: R$0 local (Ollama), bounded output token budget.
+- **Tier 1 (Lightweight / ~80% of generative tasks)**: `gemini-3.5-flash-lite`, `gemini-helium`, Claude Haiku-class.
+  - *Uses*: Code generation, CRUD, refactoring small modules, contract testing, schema mapping, and boilerplate scaffolding.
+- **Tier 2 (Frontier Reasoning / 10–20% of tasks)**: Gemini 4, Claude Opus-class.
+  - *Uses*: Complex architectural decisions, multi-step solvers, cross-service refactorings, and security audits.
 
-## 2. Context Management: "Context is a Budget" & Jev-Driven Retrieval
-- **Surgical Retrieval First (`jev_grep`)**: Never dump whole files into prompts blindly. Use `jev_grep` or symbol definitions to fetch only the relevant functions, lines, or contracts.
+## 2. Context Management: "Context is a Budget" & Selective Retrieval
+- **Selective Retrieval Enforced**: Use `surgical_grep` / `jev_grep` for targeted lookup and `bulk_read` for multi-file understanding. Full reads of files larger than **350 lines** without an explicit line range are **blocked by the `context-budget` hook**.
 - Subagents run in isolated, ephemeral contexts.
 - Subagents must return only structured summaries to the parent orchestrator to prevent context pollution and hallucinations.
 - Use Semantic Caching (Redis + Embeddings) for repeated user inquiries.

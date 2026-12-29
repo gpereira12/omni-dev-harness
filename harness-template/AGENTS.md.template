@@ -19,8 +19,8 @@
 0. **Memória Primeiro (Consulta Adaptável)**:
    - *Se o projeto possuir MCP de Memória (`mcp_dev`)*: A IA DEVE executar `memory_query` ou `memory_briefing` antes de iniciar investigações de bugs ou refatorações complexas.
    - *Se o projeto NÃO possuir MCP*: Consulte a base de conhecimento permanente em `knowledge/lessons-learned/` e os ADRs em `.planning/decisions/`.
-1. **Contexto é Orçamento (Zero Bloat & Jev-Driven Retrieval)**:
-   - Não carregue arquivos completos às cegas na conversa. Use `jev_grep` para recuperação cirúrgica de funções e blocos de código específicos, assinaturas de tipos (`.d.ts`), mapas de rotas e `jev_decision` para triagem rápida do Sistema 1. Economize tokens ao máximo antes de abrir arquivos.
+1. **Contexto é Orçamento (Zero Bloat & Selective Retrieval)**:
+   - Não carregue arquivos completos às cegas na conversa. Use `surgical_grep` / `jev_grep` para busca cirúrgica de símbolos e padrões, `bulk_read` (Tier 0.5 local via Ollama a R$0) para compreensão multi-arquivo com citações verificadas em XML, e `decision_evaluate` / `jev_decision` para triagem rápida do Sistema 1. Leituras completas de arquivos com mais de 350 linhas (sem intervalo de linhas) são bloqueadas pelo hook `context-budget`.
 2. **Design System, UI Catalog-First & Ergonomia Mobile (Projetos Frontend)**:
    - Se o projeto possuir uma biblioteca/catálogo de componentes interno (ex: `@/core/ui`, `components/ui`) ou tema dinâmico, é **PROIBIDO** instanciar componentes crus de terceiros ou cores hexadecimais fixas. Utilize SEMPRE os componentes internos e as variáveis/tokens do tema.
    - **Ergonomia de Entrada Mobile Obrigatória**: Em qualquer interface com suporte mobile (Web responsiva, PWA ou App nativo/híbrido), campos conceitualmente numéricos (telefone, CPF, CNPJ, CEP, códigos de validação OTP, cartão de crédito, valores e quantidades) DEVEM disparar diretamente o teclado numérico nativo (`inputMode="numeric"`, `type="tel"`, `pattern="[0-9]*"` no Web/PWA ou `keyboardType="number-pad" / "phone-pad"` em Apps nativos). É proibido abrir teclado alfanumérico padrão para dados numéricos.
