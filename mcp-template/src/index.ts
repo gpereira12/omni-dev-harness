@@ -5,13 +5,14 @@ import { devTools } from "./tools/dev-tools.js";
 import { gcpTools } from "./tools/gcp-tools.js";
 import { knowledgeTools } from "./tools/knowledge-tools.js";
 import { decisionTools } from "./tools/decision-tools.js";
+import { bulkReadTools } from "./tools/bulk-read-tools.js";
 
-const allTools = [...devTools, ...gcpTools, ...knowledgeTools, ...decisionTools];
+const allTools = [...devTools, ...gcpTools, ...knowledgeTools, ...decisionTools, ...bulkReadTools];
 
 const server = new Server(
   {
     name: "omni-dev-mcp",
-    version: "1.1.0"
+    version: "1.2.0"
   },
   {
     capabilities: {

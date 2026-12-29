@@ -1,6 +1,5 @@
-import fs from "fs";
-import path from "path";
 import { MCPToolDefinition } from "./dev-tools.js";
+import { createSurgicalGrepTool } from "./surgical-grep.js";
 
 /**
  * Decision Tools
@@ -8,23 +7,64 @@ import { MCPToolDefinition } from "./dev-tools.js";
  * decision_evaluate — Motor de decisão ultrarrápido (System 1) via Gemini Decision 1
  *   (gemini-decision-1). Avalia em lote até 1.000 perguntas tipadas (noul, choice, score)
  *   com 0 tokens de saída e latência de ~200ms.
- *   Requer GEMINI_API_KEY no ambiente.
  *
  * decision_check — Checagem atômica booleana (noul) rápida sobre código, diff ou texto.
- *
- * surgical_grep — Busca lexical cirúrgica local (sem modelo) que retorna apenas
- *   os trechos relevantes com contexto e links file#Lnn para poupar tokens de contexto.
+ * surgical_grep / jev_grep — Busca lexical cirúrgica local via ripgrep (--json) com fallback JS.
  */
-
-const MAX_FILE_BYTES = 512 * 1024;
-const IGNORED_DIRS = new Set(["node_modules", ".git", "dist", "build", "coverage", ".stryker-tmp"]);
-const CODE_EXT = /\.(ts|tsx|js|jsx|json|md|sql|prisma|go|py|cs)$/;
 
 const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
 
 const DECISIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/decisions";
 
-async function callGeminiDecisions(input: string, questions: Record<string, any>) {
+interface DecisionQuestion {
+  type: "noul" | "choice" | "score";
+  instructions: string;
+  criteria?: Record<string, string> | string[];
+}
+
+interface DecisionCheckAnswer {
+  noul?: number;
+  confidence?: number;
+}
+
+interface DecisionApiResponse {
+  answers?: Record<string, DecisionCheckAnswer | undefined>;
+}
+
+function getErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function normalizeQuestion(raw: unknown): DecisionQuestion | null {
+  if (!isRecord(raw)) return null;
+  const qType = raw.type;
+  if (qType !== "noul" && qType !== "choice" && qType !== "score") return null;
+  const instructions = typeof raw.instructions === "string" ? raw.instructions : "";
+  const item: DecisionQuestion = { type: qType, instructions };
+
+  if (qType === "score" && isRecord(raw.criteria)) {
+    const record = raw.criteria;
+    item.criteria = Object.keys(record)
+      .sort()
+      .map((k) => `${k}: ${String(record[k])}`);
+  } else if (Array.isArray(raw.criteria)) {
+    item.criteria = raw.criteria.map((c) => String(c));
+  } else if (isRecord(raw.criteria)) {
+    item.criteria = Object.fromEntries(
+      Object.entries(raw.criteria).map(([k, v]) => [k, String(v)])
+    );
+  }
+  return item;
+}
+
+async function callGeminiDecisions(
+  input: string,
+  questions: Record<string, unknown>
+): Promise<DecisionApiResponse> {
   const apiKey = process.env.GEMINI_API_KEY || process.env.JEV_API_KEY;
 
   if (!apiKey) {
@@ -33,20 +73,10 @@ async function callGeminiDecisions(input: string, questions: Record<string, any>
     );
   }
 
-  // Normalização defensiva para DX amigável
-  const normalizedQuestions: Record<string, any> = {};
+  const normalizedQuestions: Record<string, DecisionQuestion> = {};
   for (const [key, q] of Object.entries(questions)) {
-    if (!q || typeof q !== "object") continue;
-    const item = { ...q };
-
-    // Para score, 'criteria' deve ser um array de strings (rubrica ordenada de 2 a 255 níveis)
-    if (item.type === "score" && item.criteria && !Array.isArray(item.criteria) && typeof item.criteria === "object") {
-      item.criteria = Object.keys(item.criteria)
-        .sort()
-        .map((k) => `${k}: ${item.criteria[k]}`);
-    }
-
-    normalizedQuestions[key] = item;
+    const normalized = normalizeQuestion(q);
+    if (normalized) normalizedQuestions[key] = normalized;
   }
 
   const res = await fetch(DECISIONS_ENDPOINT, {
@@ -68,8 +98,11 @@ async function callGeminiDecisions(input: string, questions: Record<string, any>
     throw new Error(`[Gemini Decisions API] HTTP ${res.status} ${res.statusText}: ${errorText}`);
   }
 
-  return await res.json();
+  return (await res.json()) as DecisionApiResponse;
 }
+
+const SURGICAL_GREP_DESC =
+  "Busca lexical cirúrgica local via ripgrep (--json, todas as ocorrências ranqueadas por densidade, com limite de bytes e fallback JS). Use antes de abrir arquivos inteiros para economizar tokens.";
 
 export const decisionTools: MCPToolDefinition[] = [
   {
@@ -91,16 +124,17 @@ export const decisionTools: MCPToolDefinition[] = [
       },
       required: ["input", "questions"],
     },
-    handler: async (args) => {
+    handler: async (rawArgs: unknown) => {
       try {
-        if (!args.input || !args.questions || typeof args.questions !== "object") {
+        const args = isRecord(rawArgs) ? rawArgs : {};
+        if (!args.input || !isRecord(args.questions)) {
           return text("Erro: 'input' (string) e 'questions' (objeto de perguntas) são obrigatórios.");
         }
 
         const data = await callGeminiDecisions(String(args.input), args.questions);
         return text(JSON.stringify(data, null, 2));
-      } catch (err: any) {
-        return text(`❌ ${err?.message ?? String(err)}`);
+      } catch (err: unknown) {
+        return text(`❌ ${getErrorMessage(err)}`);
       }
     },
   },
@@ -122,8 +156,9 @@ export const decisionTools: MCPToolDefinition[] = [
       },
       required: ["input", "instruction"],
     },
-    handler: async (args) => {
+    handler: async (rawArgs: unknown) => {
       try {
+        const args = isRecord(rawArgs) ? rawArgs : {};
         if (!args.input || !args.instruction) {
           return text("Erro: 'input' e 'instruction' são obrigatórios.");
         }
@@ -135,15 +170,18 @@ export const decisionTools: MCPToolDefinition[] = [
           },
         });
 
-        const checkAnswer = (data as any)?.answers?.check;
+        const checkAnswer = data.answers?.check;
         const probabilityYes = typeof checkAnswer?.noul === "number" ? checkAnswer.noul : 0;
         const isYes = probabilityYes >= 0.5;
-        const confidence = typeof checkAnswer?.confidence === "number" ? checkAnswer.confidence : Math.max(probabilityYes, 1 - probabilityYes);
+        const confidence =
+          typeof checkAnswer?.confidence === "number"
+            ? checkAnswer.confidence
+            : Math.max(probabilityYes, 1 - probabilityYes);
 
         return text(
           JSON.stringify(
             {
-              instruction: args.instruction,
+              instruction: String(args.instruction),
               answer: isYes ? "SIM" : "NÃO",
               isYes,
               probabilityYes: Number(probabilityYes.toFixed(4)),
@@ -154,64 +192,16 @@ export const decisionTools: MCPToolDefinition[] = [
             2
           )
         );
-      } catch (err: any) {
-        return text(`❌ ${err?.message ?? String(err)}`);
+      } catch (err: unknown) {
+        return text(`❌ ${getErrorMessage(err)}`);
       }
     },
   },
-  {
-    name: "surgical_grep",
-    description:
-      "Busca lexical cirúrgica local (sem modelo) que retorna apenas trechos relevantes com contexto e links file#Lnn. Use antes de abrir arquivos inteiros para economizar tokens de contexto.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        query: { type: "string", description: "Termo, símbolo ou padrão (ex: 'tenant_id', 'OrderRepository')." },
-        targetDir: { type: "string", description: "Diretório alvo (default: 'src')." },
-        maxResults: { type: "number", description: "Máximo de trechos retornados (default: 5)." },
-      },
-      required: ["query"],
-    },
-    handler: async (args) => {
-      const query = String(args.query ?? "").trim().toLowerCase();
-      const root = path.resolve(process.cwd(), args.targetDir || "src");
-      const maxResults = Number(args.maxResults) || 5;
-
-      if (!query) return text("Erro: forneça uma query.");
-      if (!fs.existsSync(root)) return text(`Diretório '${root}' não encontrado.`);
-
-      const snippets: string[] = [];
-
-      const walk = (dir: string): void => {
-        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-          if (snippets.length >= maxResults) return;
-          if (IGNORED_DIRS.has(entry.name)) continue;
-          const full = path.join(dir, entry.name);
-          if (entry.isDirectory()) {
-            walk(full);
-            continue;
-          }
-          if (!CODE_EXT.test(entry.name) || fs.statSync(full).size > MAX_FILE_BYTES) continue;
-
-          const lines = fs.readFileSync(full, "utf8").split("\n");
-          const hit = lines.findIndex((l) => l.toLowerCase().includes(query));
-          if (hit === -1) continue;
-
-          const start = Math.max(0, hit - 2);
-          const end = Math.min(lines.length, hit + 4);
-          const body = lines.slice(start, end).map((l, i) => `${start + i + 1}: ${l}`).join("\n");
-          snippets.push(`📌 ${path.relative(process.cwd(), full)}#L${hit + 1}\n\`\`\`\n${body}\n\`\`\``);
-        }
-      };
-
-      walk(root);
-
-      if (snippets.length === 0) {
-        return text(`🔍 [SURGICAL-GREP] Nada encontrado para '${args.query}' em '${path.relative(process.cwd(), root)}'.`);
-      }
-      return text(`🔍 [SURGICAL-GREP] ${snippets.length} trecho(s):\n\n${snippets.join("\n\n")}`);
-    },
-  },
+  createSurgicalGrepTool("surgical_grep", SURGICAL_GREP_DESC),
+  createSurgicalGrepTool(
+    "jev_grep",
+    "[Alias canônico de surgical_grep] Busca lexical cirúrgica local via ripgrep (--json) com ranking por densidade e fallback JS."
+  ),
   {
     name: "jev_decision",
     description:
@@ -230,20 +220,30 @@ export const decisionTools: MCPToolDefinition[] = [
       },
       required: ["primitive", "prompt"],
     },
-    handler: async (args) => {
+    handler: async (rawArgs: unknown) => {
       try {
-        const primitive = args.primitive || "noul";
-        const prompt = String(args.prompt);
+        const args = isRecord(rawArgs) ? rawArgs : {};
+        const rawPrimitive = args.primitive;
+        const primitive: DecisionQuestion["type"] =
+          rawPrimitive === "choice" || rawPrimitive === "score" || rawPrimitive === "noul"
+            ? rawPrimitive
+            : "noul";
+        const prompt = String(args.prompt ?? "");
 
-        let questionDef: any = { type: primitive, instructions: prompt };
+        const questionDef: DecisionQuestion = { type: primitive, instructions: prompt };
         if (primitive === "choice" && Array.isArray(args.choices)) {
-          questionDef.criteria = Object.fromEntries(args.choices.map((c: string) => [c, c]));
+          questionDef.criteria = Object.fromEntries(
+            args.choices.map((c) => {
+              const s = String(c);
+              return [s, s];
+            })
+          );
         }
 
         const data = await callGeminiDecisions(prompt, { main: questionDef });
         return text(JSON.stringify(data, null, 2));
-      } catch (err: any) {
-        return text(`❌ ${err?.message ?? String(err)}`);
+      } catch (err: unknown) {
+        return text(`❌ ${getErrorMessage(err)}`);
       }
     },
   },
