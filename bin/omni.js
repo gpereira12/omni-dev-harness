@@ -8,6 +8,7 @@ import { runValidate } from "./commands/validate.mjs";
 import { runScan } from "./commands/scan.mjs";
 import { runInit } from "./commands/init.mjs";
 import { runOverlay } from "./commands/overlay.mjs";
+import { runInsights } from "./commands/insights.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -31,6 +32,7 @@ Comandos disponíveis:
   omni mcp            Inicia o servidor MCP oficial Omni Dev via Stdio
   omni init [dir]     Inicializa ou atualiza o harness no projeto alvo (--mode in-repo|overlay)
   omni overlay        Gerencia shadow overlays em ~/.argus/overlays/<slug>/
+  omni insights       Exibe métricas de consumo de tokens e leituras bloqueadas (--week, --json)
   omni help           Exibe esta mensagem de ajuda
 `);
 }
@@ -105,6 +107,11 @@ switch (command) {
 
   case "overlay": {
     process.exitCode = runOverlay(args);
+    break;
+  }
+
+  case "insights": {
+    process.exitCode = runInsights(args);
     break;
   }
 

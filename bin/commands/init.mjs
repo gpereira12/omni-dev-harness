@@ -4,6 +4,7 @@ import { fileURLToPath } from "url";
 import { runDoctor } from "./doctor.mjs";
 import { scanProject } from "./scan.mjs";
 import { createOverlay, validateSlug } from "./overlay.mjs";
+import { mergeAntigravityHooks, mergeClaudeHooks } from "./hooks-config.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -166,6 +167,8 @@ function initInRepo({ targetDir, projectSlug, scanResult }) {
   }
 
   registerClaudeAgents(targetDir);
+  mergeAntigravityHooks(targetDir);
+  mergeClaudeHooks(targetDir);
 }
 
 export function runInit(args = []) {
