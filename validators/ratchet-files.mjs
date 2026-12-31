@@ -3,7 +3,20 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-const VALID_EXTS = new Set([".ts", ".tsx", ".js", ".jsx", ".vue", ".php", ".py", ".go"]);
+const VALID_EXTS = new Set([
+  ".ts",
+  ".tsx",
+  ".js",
+  ".jsx",
+  ".vue",
+  ".css",
+  ".scss",
+  ".njk",
+  ".php",
+  ".py",
+  ".go",
+  ".cs",
+]);
 const EXCLUDED_SEGMENTS = [
   "/node_modules/",
   "/dist/",

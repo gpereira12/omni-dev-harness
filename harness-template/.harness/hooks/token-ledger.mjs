@@ -1,10 +1,8 @@
 #!/usr/bin/env node
 // Omni token-ledger Stop hook. Zero deps. Always fails open.
-// Estimates session tokens (chars / 4) from transcriptPath and appends to ~/.argus/token-ledger.jsonl.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 export function ledgerDir(env = process.env) {
   return env.OMNI_LEDGER_DIR || path.join(os.homedir(), ".argus");
@@ -12,61 +10,84 @@ export function ledgerDir(env = process.env) {
 
 export function slugifyProject(workspace) {
   if (!workspace || typeof workspace !== "string") return "unknown";
-  const base = path.basename(workspace.replace(/[\\/]+$/, ""));
-  const slug = base.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const base = path.basename(workspace.replaceAll(/[\\/]+$/gu, ""));
+  const slug = base
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/gu, "-")
+    .replaceAll(/^-+|-+$/gu, "");
   return slug || "unknown";
 }
 
 export function estimateTranscriptTokens(transcriptPath) {
   if (!transcriptPath || typeof transcriptPath !== "string") return 0;
   try {
-    const content = fs.readFileSync(transcriptPath, "utf8");
-    return Math.ceil(content.length / 4);
+    return Math.ceil(fs.readFileSync(transcriptPath, "utf8").length / 4);
+  } catch {
+    return 0;
+  }
+}
+
+function matchesEventLine(line, conversationId, predicate) {
+  try {
+    const obj = JSON.parse(line);
+    if (obj.conversationId !== conversationId) return false;
+    return predicate ? Boolean(predicate(obj)) : true;
+  } catch {
+    return false;
+  }
+}
+
+export function countConversationEvents(conversationId, dir, filename, predicate = null) {
+  if (!conversationId) return 0;
+  try {
+    const raw = fs.readFileSync(path.join(dir, filename), "utf8");
+    return raw
+      .split("\n")
+      .filter((line) => line.trim() && matchesEventLine(line, conversationId, predicate)).length;
   } catch {
     return 0;
   }
 }
 
 export function countBlockedReads(conversationId, dir) {
-  if (!conversationId) return 0;
-  const blockedFile = path.join(dir, "blocked-reads.jsonl");
-  try {
-    const raw = fs.readFileSync(blockedFile, "utf8");
-    let count = 0;
-    for (const line of raw.split("\n")) {
-      if (!line.trim()) continue;
-      try {
-        if (JSON.parse(line).conversationId === conversationId) count++;
-      } catch { /* ignore malformed lines */ }
-    }
-    return count;
-  } catch {
-    return 0;
-  }
+  return countConversationEvents(conversationId, dir, "blocked-reads.jsonl");
+}
+
+const firstString = (...vals) =>
+  String(vals.find((v) => v !== undefined && v !== null && v !== "") ?? "");
+
+function extractSessionMeta(payload) {
+  return {
+    conversationId: firstString(payload.conversationId, payload.session_id),
+    workspace: firstString(payload.workspacePaths?.[0], payload.cwd),
+    transcriptPath: firstString(payload.transcriptPath, payload.transcript_path),
+  };
 }
 
 export function buildLedgerEntry(payload, env = process.env) {
   if (!payload || typeof payload !== "object") return null;
-  const conversationId = String(payload.conversationId ?? payload.session_id ?? "");
-  const workspace = String(payload.workspacePaths?.[0] ?? payload.cwd ?? "");
-  const transcriptPath = String(payload.transcriptPath ?? payload.transcript_path ?? "");
+  const meta = extractSessionMeta(payload);
   const dir = ledgerDir(env);
-  const estTokens = estimateTranscriptTokens(transcriptPath);
-  const blockedReads = countBlockedReads(conversationId, dir);
   return {
     ts: new Date().toISOString(),
-    conversationId,
-    workspace,
-    project: slugifyProject(workspace),
-    estTokens,
-    blockedReads,
+    conversationId: meta.conversationId,
+    workspace: meta.workspace,
+    project: slugifyProject(meta.workspace),
+    estTokens: estimateTranscriptTokens(meta.transcriptPath),
+    blockedReads: countBlockedReads(meta.conversationId, dir),
+    blockedWrites: countConversationEvents(meta.conversationId, dir, "blocked-writes.jsonl"),
+    autoHeals: countConversationEvents(
+      meta.conversationId,
+      dir,
+      "guardrail-events.jsonl",
+      (e) => e.continuationTriggered === true,
+    ),
   };
 }
 
 export function recordStop(rawInput, env = process.env) {
   try {
-    const payload = JSON.parse(rawInput || "{}");
-    const entry = buildLedgerEntry(payload, env);
+    const entry = buildLedgerEntry(JSON.parse(rawInput || "{}"), env);
     if (!entry) return "{}";
     const dir = ledgerDir(env);
     fs.mkdirSync(dir, { recursive: true });
@@ -79,14 +100,18 @@ export function recordStop(rawInput, env = process.env) {
 
 function isMain() {
   try {
-    return Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
-  } catch { return false; }
+    return Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === import.meta.filename;
+  } catch {
+    return false;
+  }
 }
 
 if (isMain()) {
   let raw = "";
   process.stdin.setEncoding("utf8");
-  process.stdin.on("data", (c) => { raw += c; });
-  process.stdin.on("end", () => { process.stdout.write(recordStop(raw)); });
-  process.stdin.on("error", () => { process.stdout.write("{}"); });
+  process.stdin.on("data", (c) => {
+    raw += c;
+  });
+  process.stdin.on("end", () => process.stdout.write(recordStop(raw)));
+  process.stdin.on("error", () => process.stdout.write("{}"));
 }
