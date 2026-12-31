@@ -1,0 +1,52 @@
+{
+  "name": "blinded-pack",
+  "description": "Esteira cega estilo Lauren Tan: 2 builders paralelos isolados, revisor independente que só bloqueia com live repro (máx 2 rounds) e merge-gate final.",
+  "roles": [
+    {
+      "id": "specifier",
+      "name": "Specifier",
+      "worktree": ".worktrees/specifier",
+      "prompt": ".harness/agents/specifier.md",
+      "require_approval": true,
+      "next_role": "builder-a"
+    },
+    {
+      "id": "builder-a",
+      "name": "Blinded Builder A",
+      "worktree": ".worktrees/builder-a",
+      "prompt": ".harness/agents/coder.md",
+      "blinded_context": true,
+      "require_approval": false,
+      "next_role": "blinded-reviewer"
+    },
+    {
+      "id": "builder-b",
+      "name": "Blinded Builder B",
+      "worktree": ".worktrees/builder-b",
+      "prompt": ".harness/agents/coder.md",
+      "blinded_context": true,
+      "require_approval": false,
+      "next_role": "blinded-reviewer"
+    },
+    {
+      "id": "blinded-reviewer",
+      "name": "Blinded Reviewer",
+      "worktree": ".worktrees/reviewer",
+      "prompt": ".harness/agents/code-reviewer.md",
+      "independent_model": true,
+      "blinded_context": true,
+      "require_live_repro": true,
+      "max_rounds": 2,
+      "require_approval": false,
+      "next_role": "merge-gate"
+    },
+    {
+      "id": "merge-gate",
+      "name": "Merge Gate",
+      "worktree": ".worktrees/merge-gate",
+      "prompt": ".harness/agents/guardian.md",
+      "require_approval": true,
+      "next_role": null
+    }
+  ]
+}

@@ -81,3 +81,10 @@ git commit -m "handoff({{TASK_ID}}): {{resumo conciso do trabalho realizado}}"
   --summary "{{resumo da conclusão}}"
 ```
 > Isso moverá a task para o Approval Gate final no Omni-Forge Dashboard.
+
+---
+
+## 🕶️ Revisão Cega & Trava Anti-Teatro
+- **Contexto Cego:** Audite a partir da `Spec + git diff + verification-receipt.json`, sem compartilhar contexto conversacional com o `Coder` (use modelo independente quando disponível).
+- **Block Only on Live Repros:** Rejeições exigem evidência reproduzível (teste quebrando, comando falhando ou violação AST/tipo objetiva).
+- **Hard Cap (Máx. 2 Rounds):** Máximo de 2 ciclos de devolução para o `Coder`; na 2ª falha, encaminhe para aprovação/decisão humana (`attention`).
