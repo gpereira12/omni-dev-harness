@@ -1,0 +1,38 @@
+# Forbid silent empty catch/except blocks (fail-closed)
+---
+id: no-silent-empty-catch-ts
+language: TypeScript
+severity: error
+message: "Bloco catch vazio silencioso detectado (viola política fail-closed)."
+note: |
+  CAUSA RAIZ: Silenciar exceções com `catch (err) {}` oculta falhas de contrato, erros de rede ou corrupção de estado, dificultando diagnóstico e mascarando bugs.
+  CORREÇÃO: Propague o erro, registre log estruturado contextualizado ou retorne falha explícita tipada.
+ignores:
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/__tests__/**"
+  - "**/mocks/**"
+rule:
+  kind: catch_clause
+  has:
+    field: body
+    kind: statement_block
+    regex: "^\\{\\s*\\}$"
+---
+id: no-silent-empty-catch-py
+language: Python
+severity: error
+message: "Bloco except silencioso com `pass` detectado (viola política fail-closed)."
+note: |
+  CAUSA RAIZ: Silenciar exceções com `except ...: pass` oculta falhas reais em runtime e mascara bugs críticos.
+  CORREÇÃO: Propague a exceção, registre log estruturado ou trate explicitamente o estado de erro.
+ignores:
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/__tests__/**"
+  - "**/mocks/**"
+rule:
+  kind: except_clause
+  has:
+    kind: block
+    regex: "^pass$"

@@ -7,10 +7,23 @@ set -euo pipefail
 
 echo "🧪 [TEST MATRIX] Iniciando auditoria multi-camadas de testes..."
 
-MODE="${1:---all}"
+MODE="--all"
+STRICT="${OMNI_STRICT:-0}"
+ZERO_WORK_GUARD="${OMNI_ZERO_WORK_GUARD:-1}"
 FAILED=0
 MIN_COVERAGE=80
 MIN_MUTATION_SCORE=80
+
+for arg in "$@"; do
+  case "$arg" in
+    --strict)
+      STRICT=1
+      ;;
+    --all|--coverage|--mutation|--regression|--e2e)
+      MODE="$arg"
+      ;;
+  esac
+done
 
 run_coverage() {
   echo "📊 [1/4] Auditando Cobertura de Testes (Threshold mínimo: ${MIN_COVERAGE}%)..."
@@ -27,7 +40,16 @@ run_coverage() {
         npm test
       fi
     else
-      echo "⏭️ Nenhum script de teste configurado no package.json."
+      if [ "$STRICT" -eq 1 ] && [ "$ZERO_WORK_GUARD" -eq 1 ]; then
+        if find . -maxdepth 3 -type f \( -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" -o -name "*.py" -o -name "*.go" -o -name "*.cs" -o -name "*.php" \) -not -path "*/node_modules/*" -not -path "*/.harness/*" 2>/dev/null | head -n 1 | grep -q .; then
+          echo "❌ [ZERO-WORK GUARD] Nenhum runner de testes executado em modo estrito."
+          FAILED=1
+        else
+          echo "⏭️ Nenhum script de teste configurado no package.json."
+        fi
+      else
+        echo "⏭️ Nenhum script de teste configurado no package.json."
+      fi
     fi
   elif [ -f "go.mod" ]; then
     go test -coverprofile=coverage.out ./... || { echo "❌ [ERRO COBERTURA] Go tests falharam."; FAILED=1; }
@@ -70,7 +92,23 @@ run_regression() {
     if [ -n "$CHANGED_FILES" ]; then
       echo "ℹ️ Validando impacto de regressão nos arquivos alterados no commit/branch..."
       if [ -f "package.json" ] && grep -q "vitest" package.json 2>/dev/null; then
-        npx vitest related --run $CHANGED_FILES 2>/dev/null || true
+        local reg_out
+        if [ "$STRICT" -eq 1 ]; then
+          if ! reg_out="$(npx vitest related --run $CHANGED_FILES 2>&1)"; then
+            echo "$reg_out"
+            echo "❌ [ERRO REGRESSÃO] vitest related falhou em modo estrito."
+            FAILED=1
+          elif printf '%s' "$reg_out" | grep -qi "No test files found"; then
+            echo "$reg_out"
+            echo "❌ [ZERO-WORK GUARD] Nenhum teste relacionado encontrado para os arquivos alterados."
+            FAILED=1
+          fi
+        else
+          npx vitest related --run $CHANGED_FILES || {
+            echo "❌ [ERRO REGRESSÃO] vitest related falhou."
+            FAILED=1
+          }
+        fi
       fi
     fi
     echo "✅ Verificação de regressão concluída."

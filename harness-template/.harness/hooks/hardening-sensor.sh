@@ -36,6 +36,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 mkdir -p "$REPORT_DIR"
+export OMNI_STRICT="$STRICT"
 
 now_ms() {
   if command -v perl >/dev/null 2>&1; then
@@ -113,16 +114,32 @@ run_gate() {
 }
 
 tenant_check() {
-  local files rc=0
-  files="$(git diff --name-only HEAD 2>/dev/null; git ls-files --others --exclude-standard 2>/dev/null)"
-  for file in $(echo "$files" | sort -u | grep -E '\.(ts|js)$' || true); do
-    [ -f "$file" ] || continue
-    if grep -qE "(selectFrom|updateTable|deleteFrom|insertInto)" "$file" && ! grep -q "tenant_id" "$file"; then
-      echo "Consulta sem filtro 'tenant_id': $file"
-      rc=1
+  local files sg_bin rule_path=""
+  files="$( (git diff --name-only HEAD 2>/dev/null || true; git ls-files --others --exclude-standard 2>/dev/null || true) | sort -u | grep -E '\.(ts|js)$' | grep -vE '(\.test\.|\.spec\.|/__tests__/)' || true )"
+  if [ -z "$files" ]; then
+    return 0
+  fi
+
+  for candidate in \
+    ".harness/ast-grep-rules/no-unfiltered-tenant-query.yml" \
+    "validators/ast-grep-rules/no-unfiltered-tenant-query.yml" \
+    "$SCRIPT_DIR/../../../validators/ast-grep-rules/no-unfiltered-tenant-query.yml"; do
+    if [ -f "$candidate" ]; then
+      rule_path="$candidate"
+      break
     fi
   done
-  return "$rc"
+
+  sg_bin="$(command -v ast-grep || command -v sg || true)"
+  if [ -z "$sg_bin" ] || [ -z "$rule_path" ]; then
+    if [ "$STRICT" -eq 1 ]; then
+      echo "[fail-closed] ast-grep e regra no-unfiltered-tenant-query.yml obrigatórios para tenant_check."
+      return 1
+    fi
+    return 0
+  fi
+
+  "$sg_bin" scan --rule "$rule_path" $files
 }
 
 echo "🔬 [HARDENING SENSOR] Iniciando auto-verificação..."

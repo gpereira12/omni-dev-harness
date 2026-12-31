@@ -6,6 +6,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MAX_LOC="${OMNI_MAX_LOC:-250}"
 STRICT=0
+CHANGED_ONLY=0
+BASE_REF="HEAD"
 TARGET="."
 RECEIPT_PATH=""
 MODE="in-repo"
@@ -15,6 +17,22 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --strict)
       STRICT=1
+      shift
+      ;;
+    --changed)
+      CHANGED_ONLY=1
+      shift
+      ;;
+    --base)
+      if [ "$#" -lt 2 ]; then
+        echo "[error] --base requires a git ref" >&2
+        exit 1
+      fi
+      BASE_REF="$2"
+      shift 2
+      ;;
+    --base=*)
+      BASE_REF="${1#--base=}"
       shift
       ;;
     --receipt)
@@ -111,31 +129,59 @@ has_ext() {
     -not -path "*/coverage/*" -not -path "*/mcp_dev/*" -not -path "*/.harness/*" 2>/dev/null | head -n 1 | grep -q .
 }
 
-# 1. Module Budget Check (<= 250 LOC)
-echo "--- [1/7] Module Budget (<= ${MAX_LOC} LOC) ---"
+ALL_CHANGED_FILES=()
+JS_CHANGED_FILES=()
+PY_CHANGED_FILES=()
+GO_CHANGED_FILES=()
+PHP_CHANGED_FILES=()
+RATCHET_JSON=""
+
+if [ "$CHANGED_ONLY" -eq 1 ]; then
+  RATCHET_JSON="$(node "$SCRIPT_DIR/ratchet-files.mjs" --target "$TARGET" --base "$BASE_REF" --max-loc "$MAX_LOC")"
+  while IFS= read -r cfile; do
+    [ -n "$cfile" ] || continue
+    ALL_CHANGED_FILES+=("$cfile")
+    case "$cfile" in
+      *.ts|*.tsx|*.js|*.jsx|*.vue) JS_CHANGED_FILES+=("$cfile") ;;
+      *.py) PY_CHANGED_FILES+=("$cfile") ;;
+      *.go) GO_CHANGED_FILES+=("$cfile") ;;
+      *.php) PHP_CHANGED_FILES+=("$cfile") ;;
+    esac
+  done < <(printf '%s' "$RATCHET_JSON" | jq -r '.changedFiles[]')
+fi
+
+# 1. Module Budget Check (<= 250 LOC or Progressive Ratchet when --changed)
+echo "--- [1/7] Module Budget (<= ${MAX_LOC} LOC, changed=$CHANGED_ONLY) ---"
 t0="$(now_ms)"
 BUDGET_LOG="$LOG_DIR/module-budget.log"
 : > "$BUDGET_LOG"
 LOC_VIOLATIONS=0
-while IFS= read -r -d '' file; do
-  lines=$(wc -l < "$file" | tr -d ' ')
-  if [ "$lines" -gt "$MAX_LOC" ]; then
-    echo "  [budget] $lines LOC > $MAX_LOC: ${file#"$TARGET"/}" | tee -a "$BUDGET_LOG"
-    LOC_VIOLATIONS=$((LOC_VIOLATIONS + 1))
+if [ "$CHANGED_ONLY" -eq 1 ]; then
+  LOC_VIOLATIONS="$(printf '%s' "$RATCHET_JSON" | jq '.violations | length')"
+  if [ "$LOC_VIOLATIONS" -gt 0 ]; then
+    printf '%s' "$RATCHET_JSON" | jq -r '.violations[] | "  [ratchet:\(.reason)] \(.file): base=\(.baseLoc // "new") -> current=\(.currentLoc) (max=\(.maxLoc))"' | tee -a "$BUDGET_LOG"
   fi
-done < <(find "$TARGET" -type f \
-  \( -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" \
-     -o -name "*.vue" -o -name "*.php" -o -name "*.py" -o -name "*.go" \) \
-  -not -path "*/node_modules/*" -not -path "*/dist/*" -not -path "*/build/*" \
-  -not -path "*/vendor/*" -not -path "*/.git/*" -not -path "*/.next/*" \
-  -not -path "*/coverage/*" -not -path "*/mcp_dev/*" -not -path "*/.harness/*" -print0 2>/dev/null)
+else
+  while IFS= read -r -d '' file; do
+    lines=$(wc -l < "$file" | tr -d ' ')
+    if [ "$lines" -gt "$MAX_LOC" ]; then
+      echo "  [budget] $lines LOC > $MAX_LOC: ${file#"$TARGET"/}" | tee -a "$BUDGET_LOG"
+      LOC_VIOLATIONS=$((LOC_VIOLATIONS + 1))
+    fi
+  done < <(find "$TARGET" -type f \
+    \( -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" \
+       -o -name "*.vue" -o -name "*.php" -o -name "*.py" -o -name "*.go" \) \
+    -not -path "*/node_modules/*" -not -path "*/dist/*" -not -path "*/build/*" \
+    -not -path "*/vendor/*" -not -path "*/.git/*" -not -path "*/.next/*" \
+    -not -path "*/coverage/*" -not -path "*/mcp_dev/*" -not -path "*/.harness/*" -print0 2>/dev/null)
+fi
 
 t1="$(now_ms)"
 if [ "$LOC_VIOLATIONS" -eq 0 ]; then
-  echo "  [ok] All source modules within <= ${MAX_LOC} LOC." | tee -a "$BUDGET_LOG"
+  echo "  [ok] All audited modules within budget." | tee -a "$BUDGET_LOG"
   append_gate "module-budget" "omni-budget" "pass" 0 $((t1 - t0)) 0 "$BUDGET_LOG"
 else
-  echo "  [warn] $LOC_VIOLATIONS file(s) exceed ${MAX_LOC} LOC." | tee -a "$BUDGET_LOG"
+  echo "  [warn] $LOC_VIOLATIONS file(s) violate module budget." | tee -a "$BUDGET_LOG"
   if [ "$STRICT" -eq 1 ]; then
     FAILURES=$((FAILURES + 1))
     append_gate "module-budget" "omni-budget" "fail" 1 $((t1 - t0)) "$LOC_VIOLATIONS" "$BUDGET_LOG"
@@ -146,12 +192,20 @@ fi
 
 # 2. JS/TS/React/Vue: oxlint & oxfmt
 echo "--- [2/7] JS/TS/Vue (oxlint / oxfmt) ---"
-if has_ext -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" -o -name "*.vue"; then
+RUN_JS=0
+if [ "$CHANGED_ONLY" -eq 1 ]; then
+  [ "${#JS_CHANGED_FILES[@]}" -gt 0 ] && RUN_JS=1
+else
+  has_ext -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" -o -name "*.vue" && RUN_JS=1
+fi
+if [ "$RUN_JS" -eq 1 ]; then
   # oxlint
   t0="$(now_ms)"
   OXLINT_LOG="$LOG_DIR/oxlint.log"
   if command -v oxlint >/dev/null 2>&1; then
-    if oxlint -c "$SCRIPT_DIR/oxlint.json" --ignore-pattern "mcp_dev/**" --ignore-pattern ".harness/**" "$TARGET" >"$OXLINT_LOG" 2>&1; then
+    OXLINT_TARGETS=("$TARGET")
+    [ "$CHANGED_ONLY" -eq 1 ] && OXLINT_TARGETS=("${JS_CHANGED_FILES[@]}")
+    if oxlint -c "$SCRIPT_DIR/oxlint.json" --ignore-pattern "mcp_dev/**" --ignore-pattern ".harness/**" "${OXLINT_TARGETS[@]}" >"$OXLINT_LOG" 2>&1; then
       t1="$(now_ms)"
       cat "$OXLINT_LOG"
       append_gate "oxlint" "oxlint" "pass" 0 $((t1 - t0)) 0 "$OXLINT_LOG"
@@ -182,7 +236,9 @@ if has_ext -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" -o -na
     if [ -f "$TARGET/.gitignore" ]; then
       cat "$TARGET/.gitignore" >> "$OXFMT_IGNORE"
     fi
-    if oxfmt --ignore-path "$OXFMT_IGNORE" --check "$TARGET" >"$OXFMT_LOG" 2>&1; then
+    OXFMT_TARGETS=("$TARGET")
+    [ "$CHANGED_ONLY" -eq 1 ] && OXFMT_TARGETS=("${JS_CHANGED_FILES[@]}")
+    if oxfmt --ignore-path "$OXFMT_IGNORE" --check "${OXFMT_TARGETS[@]}" >"$OXFMT_LOG" 2>&1; then
       t1="$(now_ms)"
       cat "$OXFMT_LOG"
       append_gate "oxfmt" "oxfmt" "pass" 0 $((t1 - t0)) 0 "$OXFMT_LOG"
@@ -213,9 +269,17 @@ fi
 echo "--- [3/7] Python (ruff) ---"
 t0="$(now_ms)"
 RUFF_LOG="$LOG_DIR/ruff.log"
-if has_ext -name "*.py"; then
+RUN_PY=0
+if [ "$CHANGED_ONLY" -eq 1 ]; then
+  [ "${#PY_CHANGED_FILES[@]}" -gt 0 ] && RUN_PY=1
+else
+  has_ext -name "*.py" && RUN_PY=1
+fi
+if [ "$RUN_PY" -eq 1 ]; then
   if command -v ruff >/dev/null 2>&1; then
-    if ruff check "$TARGET" >"$RUFF_LOG" 2>&1; then
+    RUFF_TARGETS=("$TARGET")
+    [ "$CHANGED_ONLY" -eq 1 ] && RUFF_TARGETS=("${PY_CHANGED_FILES[@]}")
+    if ruff check "${RUFF_TARGETS[@]}" >"$RUFF_LOG" 2>&1; then
       t1="$(now_ms)"
       cat "$RUFF_LOG"
       append_gate "ruff" "ruff" "pass" 0 $((t1 - t0)) 0 "$RUFF_LOG"
@@ -245,7 +309,13 @@ fi
 echo "--- [4/7] Go (golangci-lint / go vet) ---"
 t0="$(now_ms)"
 GO_LOG="$LOG_DIR/golangci-lint.log"
-if has_ext -name "*.go"; then
+RUN_GO=0
+if [ "$CHANGED_ONLY" -eq 1 ]; then
+  [ "${#GO_CHANGED_FILES[@]}" -gt 0 ] && RUN_GO=1
+else
+  has_ext -name "*.go" && RUN_GO=1
+fi
+if [ "$RUN_GO" -eq 1 ]; then
   if command -v golangci-lint >/dev/null 2>&1; then
     if (cd "$TARGET" && golangci-lint run ./...) >"$GO_LOG" 2>&1; then
       t1="$(now_ms)"
@@ -291,9 +361,24 @@ fi
 echo "--- [5/7] PHP (php -l) ---"
 t0="$(now_ms)"
 PHP_LOG="$LOG_DIR/php-lint.log"
-if has_ext -name "*.php"; then
+RUN_PHP=0
+if [ "$CHANGED_ONLY" -eq 1 ]; then
+  [ "${#PHP_CHANGED_FILES[@]}" -gt 0 ] && RUN_PHP=1
+else
+  has_ext -name "*.php" && RUN_PHP=1
+fi
+if [ "$RUN_PHP" -eq 1 ]; then
   if command -v php >/dev/null 2>&1; then
-    if find "$TARGET" -type f -name "*.php" -not -path "*/vendor/*" -exec php -l {} + >"$PHP_LOG" 2>&1; then
+    PHP_OK=0
+    if [ "$CHANGED_ONLY" -eq 1 ]; then
+      : > "$PHP_LOG"
+      for pf in "${PHP_CHANGED_FILES[@]}"; do
+        php -l "$pf" >>"$PHP_LOG" 2>&1 || PHP_OK=1
+      done
+    else
+      find "$TARGET" -type f -name "*.php" -not -path "*/vendor/*" -exec php -l {} + >"$PHP_LOG" 2>&1 || PHP_OK=1
+    fi
+    if [ "$PHP_OK" -eq 0 ]; then
       t1="$(now_ms)"
       append_gate "php-lint" "php" "pass" 0 $((t1 - t0)) 0 "$PHP_LOG"
     else
@@ -324,12 +409,18 @@ t0="$(now_ms)"
 SG_LOG="$LOG_DIR/ast-grep.log"
 : > "$SG_LOG"
 SG_BIN="$(command -v ast-grep || command -v sg || true)"
-if [ -n "$SG_BIN" ]; then
+if [ "$CHANGED_ONLY" -eq 1 ] && [ "${#ALL_CHANGED_FILES[@]}" -eq 0 ]; then
+  t1="$(now_ms)"
+  echo "  [skip] No changed source files to scan with ast-grep." | tee "$SG_LOG"
+  append_gate "ast-grep" "ast-grep" "skip" 0 $((t1 - t0)) 0 "$SG_LOG"
+elif [ -n "$SG_BIN" ]; then
+  SG_TARGETS=("$TARGET")
+  [ "$CHANGED_ONLY" -eq 1 ] && SG_TARGETS=("${ALL_CHANGED_FILES[@]}")
   sg_failed=0
   sg_rc=0
   for rule in "$SCRIPT_DIR"/ast-grep-rules/*.yml; do
     [ -f "$rule" ] || continue
-    if ! "$SG_BIN" scan --rule "$rule" --globs '!**/mcp_dev/**' --globs '!**/.harness/**' "$TARGET" >>"$SG_LOG" 2>&1; then
+    if ! "$SG_BIN" scan --rule "$rule" --globs '!**/mcp_dev/**' --globs '!**/.harness/**' "${SG_TARGETS[@]}" >>"$SG_LOG" 2>&1; then
       sg_rc=$?
       sg_failed=1
     fi
@@ -337,7 +428,7 @@ if [ -n "$SG_BIN" ]; then
   if [ -n "$OVERLAY_DIR" ] && [ -d "$OVERLAY_DIR/ast-grep-rules" ]; then
     for rule in "$OVERLAY_DIR"/ast-grep-rules/*.yml "$OVERLAY_DIR"/ast-grep-rules/*.yaml; do
       [ -f "$rule" ] || continue
-      if ! "$SG_BIN" scan --rule "$rule" --globs '!**/mcp_dev/**' --globs '!**/.harness/**' "$TARGET" >>"$SG_LOG" 2>&1; then
+      if ! "$SG_BIN" scan --rule "$rule" --globs '!**/mcp_dev/**' --globs '!**/.harness/**' "${SG_TARGETS[@]}" >>"$SG_LOG" 2>&1; then
         sg_rc=$?
         sg_failed=1
       fi

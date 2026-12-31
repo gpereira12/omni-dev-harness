@@ -1,0 +1,39 @@
+# Forbid mock/fake data identifiers in production source files
+---
+id: no-prod-mock-identifier-ts
+language: TypeScript
+severity: error
+message: "Identificador de dados mockados/estáticos proibido em arquivo de produção."
+note: |
+  CAUSA RAIZ: Mocks ou registros estáticos (`mockOrder`, `mockUser`, `MOCK_DATA`, etc.) em código produtivo mascaram falhas reais de API/banco e causam vazamentos em produção.
+  CORREÇÃO: Mova dados fictícios exclusivamente para `*.test.*`, `*.spec.*`, `__tests__/` ou `mocks/`.
+ignores:
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/__tests__/**"
+  - "**/mocks/**"
+rule:
+  kind: variable_declarator
+  has:
+    field: name
+    kind: identifier
+    regex: "^(mockOrder|mockUser|mockData|mockResponse|mockList|fakeOrder|fakeUser|MOCK_DATA)$"
+---
+id: no-prod-mock-identifier-py
+language: Python
+severity: error
+message: "Identificador de dados mockados/estáticos proibido em arquivo de produção."
+note: |
+  CAUSA RAIZ: Mocks ou registros estáticos (`mock_order`, `mock_user`, `MOCK_DATA`, etc.) em código produtivo mascaram falhas reais de API/banco e causam vazamentos em produção.
+  CORREÇÃO: Mova dados fictícios exclusivamente para `*.test.*`, `*.spec.*`, `__tests__/` ou `mocks/`.
+ignores:
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/__tests__/**"
+  - "**/mocks/**"
+rule:
+  kind: assignment
+  has:
+    field: left
+    kind: identifier
+    regex: "^(mock_order|mock_user|mock_data|mock_response|fake_order|fake_user|MOCK_DATA)$"

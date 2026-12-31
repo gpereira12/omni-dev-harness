@@ -1,0 +1,37 @@
+# Forbid Base64 Data URIs and readAsDataURL in production code (use Presigned URLs)
+---
+id: no-base64-data-uri-ts
+language: TypeScript
+severity: error
+message: "Payload de mídia Base64 / readAsDataURL proibido em produção. Use fluxo Presigned URL."
+note: |
+  CAUSA RAIZ: Enviar ou converter mídia em Base64 (`data:*;base64,` ou `readAsDataURL`) infla payloads JSON, estoura memória e viola o fluxo canônico de upload direto ao Storage.
+  CORREÇÃO: Utilize `POST /storage/presigned-url` seguido de `PUT` binário direto na URL assinada e confirmação.
+ignores:
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/__tests__/**"
+  - "**/mocks/**"
+rule:
+  any:
+    - kind: string
+      regex: "^['\"`]data:(image|video|audio|application)/[a-zA-Z0-9.+-]+;base64,"
+    - pattern: $READER.readAsDataURL($$$)
+---
+id: no-base64-data-uri-js
+language: JavaScript
+severity: error
+message: "Payload de mídia Base64 / readAsDataURL proibido em produção. Use fluxo Presigned URL."
+note: |
+  CAUSA RAIZ: Enviar ou converter mídia em Base64 (`data:*;base64,` ou `readAsDataURL`) infla payloads JSON, estoura memória e viola o fluxo canônico de upload direto ao Storage.
+  CORREÇÃO: Utilize `POST /storage/presigned-url` seguido de `PUT` binário direto na URL assinada e confirmação.
+ignores:
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/__tests__/**"
+  - "**/mocks/**"
+rule:
+  any:
+    - kind: string
+      regex: "^['\"`]data:(image|video|audio|application)/[a-zA-Z0-9.+-]+;base64,"
+    - pattern: $READER.readAsDataURL($$$)
