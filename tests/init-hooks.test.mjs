@@ -19,9 +19,11 @@ test("omni init merges .agents/hooks.json and .claude/settings.json without clob
       path.join(tmp, ".agents/hooks.json"),
       JSON.stringify({
         "custom-lint": {
-          PostToolUse: [{ matcher: "run_command", hooks: [{ type: "command", command: "./lint.sh" }] }],
+          PostToolUse: [
+            { matcher: "run_command", hooks: [{ type: "command", command: "./lint.sh" }] },
+          ],
         },
-      })
+      }),
     );
 
     fs.mkdirSync(path.join(tmp, ".claude"), { recursive: true });
@@ -36,14 +38,14 @@ test("omni init merges .agents/hooks.json and .claude/settings.json without clob
               hooks: [
                 {
                   type: "command",
-                  command: "\"$CLAUDE_PROJECT_DIR/.harness/hooks/guard-db-operations.sh\"",
+                  command: '"$CLAUDE_PROJECT_DIR/.harness/hooks/guard-db-operations.sh"',
                   timeout: 10,
                 },
               ],
             },
           ],
         },
-      })
+      }),
     );
 
     // Run omni init twice to verify idempotency
@@ -51,7 +53,7 @@ test("omni init merges .agents/hooks.json and .claude/settings.json without clob
       const res = spawnSync(
         process.execPath,
         [OMNI_BIN, "init", tmp, "--mode", "in-repo", "--project", "acutis-demo", "--skip-doctor"],
-        { encoding: "utf8" }
+        { encoding: "utf8" },
       );
       assert.equal(res.status, 0, res.stderr || res.stdout);
     }
@@ -59,16 +61,33 @@ test("omni init merges .agents/hooks.json and .claude/settings.json without clob
     const agyHooks = JSON.parse(fs.readFileSync(path.join(tmp, ".agents/hooks.json"), "utf8"));
     assert.ok(agyHooks["custom-lint"], "existing Antigravity hook preserved");
     assert.equal(agyHooks["omni-context-budget"].PreToolUse[0].matcher, "read_file|view_file");
+    assert.ok(
+      agyHooks["omni-write-guard"].PreToolUse[0].hooks[0].command.includes("write-guard.mjs"),
+    );
+    assert.ok(
+      agyHooks["omni-turn-verifier"].PostToolUse[0].hooks[0].command.includes(
+        "stop-verify.mjs --post-tool",
+      ),
+    );
+    assert.ok(agyHooks["omni-turn-verifier"].Stop[0].command.includes("stop-verify.mjs"));
     assert.ok(agyHooks["omni-token-ledger"].Stop[0].command.includes("token-ledger.mjs"));
 
     const claudeCfg = JSON.parse(fs.readFileSync(path.join(tmp, ".claude/settings.json"), "utf8"));
     assert.deepEqual(claudeCfg.permissions, { allow: ["Read"] });
-    assert.equal(claudeCfg.hooks.PreToolUse.length, 2, "guard-db + context-budget without duplicates");
+    assert.equal(
+      claudeCfg.hooks.PreToolUse.length,
+      3,
+      "guard-db + context-budget + write-guard without duplicates",
+    );
     assert.ok(claudeCfg.hooks.PreToolUse[0].hooks[0].command.includes("guard-db-operations.sh"));
     assert.equal(claudeCfg.hooks.PreToolUse[1].matcher, "Read");
     assert.ok(claudeCfg.hooks.PreToolUse[1].hooks[0].command.includes("context-budget.mjs"));
-    assert.equal(claudeCfg.hooks.Stop.length, 1);
-    assert.ok(claudeCfg.hooks.Stop[0].hooks[0].command.includes("token-ledger.mjs"));
+    assert.ok(claudeCfg.hooks.PreToolUse[2].hooks[0].command.includes("write-guard.mjs"));
+    assert.equal(claudeCfg.hooks.PostToolUse.length, 1);
+    assert.ok(claudeCfg.hooks.PostToolUse[0].hooks[0].command.includes("stop-verify.mjs"));
+    assert.equal(claudeCfg.hooks.Stop.length, 2);
+    assert.ok(claudeCfg.hooks.Stop[0].hooks[0].command.includes("stop-verify.mjs"));
+    assert.ok(claudeCfg.hooks.Stop[1].hooks[0].command.includes("token-ledger.mjs"));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
