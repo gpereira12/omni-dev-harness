@@ -3,6 +3,7 @@ import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
 import { scanProject } from "./scan.mjs";
+import { exportOverlayBundle, importOverlayBundle } from "./overlay-bundle.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,6 +30,7 @@ export function getOverlayDir(slug) {
 
 function writeIfMissing(filePath, content) {
   if (!fs.existsSync(filePath)) {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, content, "utf8");
     return true;
   }
@@ -65,6 +67,13 @@ export function createOverlay({ slug, targetDir, scanResult }) {
 
   const oxlintOverridePath = path.join(overlayDir, "oxlint.override.json");
   writeIfMissing(oxlintOverridePath, JSON.stringify({ rules: {} }, null, 2) + "\n");
+
+  for (const skill of ["design-principles", "project-goals", "empirical-research"]) {
+    const srcSkill = path.join(ROOT_DIR, "harness-template/.harness/skills", skill, "SKILL.md");
+    if (fs.existsSync(srcSkill)) {
+      writeIfMissing(path.join(overlayDir, "skills", skill, "SKILL.md"), fs.readFileSync(srcSkill, "utf8"));
+    }
+  }
 
   return {
     overlayDir,
@@ -149,6 +158,8 @@ function printHelp() {
   omni overlay list [--json]
   omni overlay show <slug> [--json]
   omni overlay init [target_dir] --project <slug>
+  omni overlay export <slug> [--out <bundle.json>]
+  omni overlay import <bundle.json> [--target <target_dir>] [--project <slug>]
   omni overlay rm <slug>`);
 }
 
@@ -165,6 +176,30 @@ export function runOverlay(args = []) {
     if (sub === "list") return listOverlays(json);
     if (sub === "show") return showOverlay(args[1], json);
     if (sub === "rm" || sub === "remove") return removeOverlay(args[1]);
+    if (sub === "export") {
+      const slug = validateSlug(args[1]);
+      let outPath = `${slug}.omni-overlay.json`;
+      for (let i = 2; i < args.length; i++) {
+        if (args[i] === "--out" && args[i + 1]) outPath = args[++i];
+        else if (args[i].startsWith("--out=")) outPath = args[i].slice("--out=".length);
+      }
+      exportOverlayBundle({ overlayDir: getOverlayDir(slug), slug, outPath });
+      return 0;
+    }
+    if (sub === "import") {
+      const bundlePath = args[1];
+      if (!bundlePath) throw new Error("Bundle path is required: omni overlay import <bundle.json>");
+      let targetDirOverride = "";
+      let slugOverride = "";
+      for (let i = 2; i < args.length; i++) {
+        if (args[i] === "--target" && args[i + 1]) targetDirOverride = args[++i];
+        else if (args[i].startsWith("--target=")) targetDirOverride = args[i].slice("--target=".length);
+        else if (args[i] === "--project" && args[i + 1]) slugOverride = validateSlug(args[++i]);
+        else if (args[i].startsWith("--project=")) slugOverride = validateSlug(args[i].slice("--project=".length));
+      }
+      importOverlayBundle({ bundlePath, targetDirOverride, slugOverride, getOverlayDirFn: getOverlayDir });
+      return 0;
+    }
     if (sub === "init") {
       let targetArg = ".";
       let projectSlug = "";

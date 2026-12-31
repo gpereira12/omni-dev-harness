@@ -9,6 +9,8 @@ import { runScan } from "./commands/scan.mjs";
 import { runInit } from "./commands/init.mjs";
 import { runOverlay } from "./commands/overlay.mjs";
 import { runInsights } from "./commands/insights.mjs";
+import { runEvalSkill } from "./commands/eval-skill.mjs";
+import { runScout } from "./commands/scout.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -31,7 +33,9 @@ Comandos disponíveis:
   omni audit          Executa auditoria semântica ultrarrápida no diff via Gemini Decision 1
   omni mcp            Inicia o servidor MCP oficial Omni Dev via Stdio
   omni init [dir]     Inicializa ou atualiza o harness no projeto alvo (--mode in-repo|overlay)
-  omni overlay        Gerencia shadow overlays em ~/.argus/overlays/<slug>/
+  omni overlay        Gerencia shadow overlays em ~/.argus/overlays/<slug>/ (init, export, import)
+  omni eval-skill     Avalia edição de skill via A/B eval (SHIP / DROP_ZERO_LIFT / DROP_REGRESSION)
+  omni scout [dir]    Scanner pre-flight 0-token de arquivos frios acima do orçamento (--json)
   omni insights       Exibe métricas de consumo de tokens e leituras bloqueadas (--week, --json)
   omni help           Exibe esta mensagem de ajuda
 `);
@@ -112,6 +116,16 @@ switch (command) {
 
   case "insights": {
     process.exitCode = runInsights(args);
+    break;
+  }
+
+  case "eval-skill": {
+    process.exitCode = runEvalSkill(args);
+    break;
+  }
+
+  case "scout": {
+    process.exitCode = runScout(args);
     break;
   }
 

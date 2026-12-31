@@ -220,6 +220,16 @@ O `omni-forge` é a **Torre de Controle Visual (Dashboard)** e CLI para orquestr
 ./omni-forge remove meu-app
 ```
 
+---
+
+## 🛡️ Deterministic Shift-Left, Architectural Ratchet & Portable Overlays (v1.1)
+
+- **Catraca Progressiva (`--changed`):** `omni validate [dir] --changed --strict` valida apenas arquivos modificados/novos, bloqueando arquivos novos `> 250 LOC` ou regressões em legados sem travar correções cirúrgicas.
+- **3 Skills Elementares de Julgamento:** `.harness/skills/{design-principles,project-goals,empirical-research}/SKILL.md` substituem prosa mecânica duplicada (a mecânica roda via `ast-grep` + `oxlint`).
+- **Blinded Review & A/B Skill Eval:** `harness-template/.harness/packs/blinded-pack.json` + `omni eval-skill --suite <suite.json> --baseline <base.json> --candidate <cand.json>` (`SHIP` / `DROP_ZERO_LIFT` / `DROP_REGRESSION`).
+- **Overlays Portáveis Entre Máquinas:** `omni overlay export <slug> --out <bundle.json>` e `omni overlay import <bundle.json> --target <worktree>` com validação SHA-256.
+- **Pre-Flight Cold-File Scanner (`omni scout`):** `omni scout [dir] [--cold-hours 72] [--max-loc 250] [--limit 5] [--json]` identifica arquivos frios acima do orçamento sem colidir com arquivos sujos, commits recentes ou branches `origin/feat*`/`origin/fix*`.
+
 ### Funcionalidades do Dashboard:
 - **Portão de ATTENTION**: Interrompe a esteira e solicita aprovação/rejeição humana antes de avançar fases críticas.
 - **Kanban da Linha de Montagem**: Exibe cards se movendo entre `SPECIFIER` (SDD / Contrato) $\rightarrow$ `CODER` (Implementação Cirúrgica) $\rightarrow$ `REFACTORER` ($M < 5$) $\rightarrow$ `GUARDIAN` (Multi-tenant/Lint) $\rightarrow$ `DONE`.

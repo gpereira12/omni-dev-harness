@@ -27,6 +27,15 @@ const EXPECTED_RULES = [
   },
   { file: "no-debug-artifacts.yml", expectedIds: ["no-debug-artifacts-ts", "no-debug-artifacts-php"] },
   { file: "no-unfiltered-tenant-query.yml", expectedIds: ["no-unfiltered-tenant-query-ts"] },
+  { file: "no-base64-media-payload.yml", expectedIds: ["no-base64-data-uri-ts"] },
+  {
+    file: "no-prod-mock-data.yml",
+    expectedIds: ["no-prod-mock-identifier-ts", "no-prod-mock-identifier-py"],
+  },
+  {
+    file: "no-silent-empty-catch.yml",
+    expectedIds: ["no-silent-empty-catch-ts", "no-silent-empty-catch-py"],
+  },
 ];
 
 test("all ast-grep rules include structured CAUSA RAIZ and CORREÇÃO notes", () => {

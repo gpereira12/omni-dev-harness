@@ -19,3 +19,13 @@ export function badDebugAndQuery(db: { selectFrom: (t: string) => unknown }): un
     .selectAll()
     .execute();
 }
+
+export const mockOrder = { id: "ord-1", total: 100 };
+
+export const inlineMedia = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==";
+
+export function silentSwallow(fn: () => void): void {
+  try {
+    fn();
+  } catch (_err) {}
+}
